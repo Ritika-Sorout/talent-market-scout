@@ -85,14 +85,14 @@ def test_fallback_model_rescues_brief_and_records_node_metrics():
         BatchSkillsOutput: _skills,
         BriefNarrative: _primary_fail,
         "fallback_brief": BriefNarrative(
-            summary="Retrieved 16 postings in Bangalore. Disclosed median salary is 900,000 INR.",
+            summary="Employer demand is steady across the target city. Salary transparency helps attract qualified analysts.",
             insight_texts=[
-                {"id": "demand", "statement": "16 postings found."},
-                {"id": "compensation", "statement": "Median is 900,000 INR across 16 disclosed postings."},
-                {"id": "skills", "statement": "SQL appears across 16 postings."},
+                {"id": "demand", "statement": "Hiring activity is spread across multiple employers."},
+                {"id": "compensation", "statement": "Disclosed annual pay provides a solid benchmark."},
+                {"id": "skills", "statement": "Core data tooling dominates snippet requirements."},
             ],
             recommended_job_title="Data Analyst",
-            outlook_reason="16 postings analysed.",
+            outlook_reason="Steady demand across active hiring teams.",
         ),
     }
 

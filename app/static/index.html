@@ -265,8 +265,9 @@
           return `<li>${link}${e.company ? " — " + esc(e.company) : ""}</li>`;
         }).join("");
         const drawer = evList ? `<details><summary>Evidence (${ins.evidence.length} sample ${plural(ins.evidence.length, "posting")})</summary><ul>${evList}</ul></details>` : "";
+        const tagHtml = (ins.evidence_tags || []).map((t) => `<span class="chip">${esc(t)}</span>`).join("");
         return `<div style="padding:10px 0; border-bottom:1px solid var(--line);">
-          <div class="row"><span class="chip ${esc(ins.confidence)}">${esc(ins.confidence)}</span><span class="muted">${ins.n_postings} ${plural(ins.n_postings, "posting")}</span></div>
+          <div class="row"><span class="chip ${esc(ins.confidence)}">${esc(ins.confidence)}</span>${tagHtml}<span class="muted">${ins.n_postings} ${plural(ins.n_postings, "posting")}</span></div>
           <div style="margin-top:4px;">${esc(ins.statement)}</div>${drawer}</div>`;
       }).join("");
 

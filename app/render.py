@@ -15,6 +15,112 @@ from app.schemas import (
 )
 
 _NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_.])\d[\d,]*(?:\.\d+)?%?")
+_DIGIT_RE = re.compile(r"\d")
+
+
+def find_digits_in_prose(text: str) -> list[str]:
+    """Return any digit runs present in LLM-written prose (must be empty for BRIEF_V2)."""
+    return _NUMBER_RE.findall(text or "") or _DIGIT_RE.findall(text or "")
+
+
+def derive_evidence_tags(insight_id: str, stats: dict[str, Any], *, used_llm: bool) -> list[str]:
+    """Derive Observed / Computed / Interpreted tags strictly from data actually present."""
+    counts = stats.get("counts") or {}
+    comp = stats.get("compensation") or {}
+    skills = stats.get("skills") or {}
+    tags: list[str] = []
+
+    if insight_id == "demand":
+        if counts.get("raw", 0) > 0:
+            tags.append("Observed")
+        if counts.get("after_dedupe", 0) > 0 or counts.get("relevant", 0) > 0:
+            tags.append("Computed")
+    elif insight_id == "compensation":
+        if comp.get("n_disclosed", 0) > 0:
+            tags.append("Observed")
+        if counts.get("relevant", 0) > 0 or comp.get("n_disclosed", 0) > 0 or comp.get("n_predicted_excluded", 0) > 0:
+            tags.append("Computed")
+    elif insight_id == "skills":
+        if counts.get("with_description", 0) > 0 and len(skills.get("top_skills") or []) > 0:
+            tags.append("Observed")
+        if counts.get("analysed", 0) > 0:
+            tags.append("Computed")
+
+    if used_llm:
+        tags.append("Interpreted")
+    return tags
+
+
+def format_stats_facts(stats: dict[str, Any], request: dict[str, Any] | None = None) -> dict[str, str]:
+    """Pre-format exact quantitative lead sentences from Python stats (never LLM-generated)."""
+    req = request or {}
+    role = req.get("role") or "target role"
+    loc = req.get("location") or req.get("country") or "target market"
+    counts = stats.get("counts") or {}
+    demand = stats.get("demand") or {}
+    comp = stats.get("compensation") or {}
+    skills = stats.get("skills") or {}
+    outlook = stats.get("outlook") or {}
+
+    n_rel = counts.get("relevant", 0)
+    n_disc = comp.get("n_disclosed", 0)
+    top_names = [s["skill"] for s in (skills.get("top_skills") or [])[:5]]
+    skills_str = ", ".join(top_names) if top_names else "none consistently identified in snippets"
+
+    if n_rel == 0:
+        summary_lead = f"0 relevant postings were retrieved for {role} in {loc}."
+    else:
+        summary_lead = (
+            f"{counts.get('total_matches', n_rel)} total matches, {counts.get('raw', n_rel)} sampled, {n_rel} relevant "
+            f"for {role} in {loc} across {demand.get('distinct_employers', 0)} distinct {_plural(demand.get('distinct_employers', 0), 'employer')} "
+            f"({n_disc} of {n_rel} {_plural(n_rel, 'posting')}, {_fmt_pct(n_disc, n_rel)} disclose pay)."
+        )
+
+    n_known = demand.get("n_known_dates", 0)
+    n_7d = demand.get("n_within_7d", 0)
+    freshness_str = (
+        f"{n_7d} of {n_known} dated {_plural(n_known, 'posting')} ({_fmt_pct(n_7d, n_known)}) appeared in the past 7 days"
+        if n_known
+        else "posting dates were unavailable"
+    )
+    demand_lead = (
+        f"Found {n_rel} relevant {_plural(n_rel, 'posting')} from {demand.get('distinct_employers', 0)} {_plural(demand.get('distinct_employers', 0), 'employer')}; "
+        f"{freshness_str}."
+    )
+
+    curr = comp.get("currency") or "local currency"
+    if comp.get("median") is not None and comp.get("has_band"):
+        compensation_lead = (
+            f"{n_disc} of {n_rel} {_plural(n_rel, 'posting')} ({_fmt_pct(n_disc, n_rel)}) disclose annual "
+            f"{curr} salary (median {comp['median']:,.0f}, IQR {comp['p25']:,.0f}-{comp['p75']:,.0f})."
+        )
+    elif comp.get("median") is not None:
+        compensation_lead = (
+            f"Insufficient disclosure ({n_disc} of {n_rel} {_plural(n_rel, 'posting')}, {_fmt_pct(n_disc, n_rel)}) to recommend a salary band; "
+            f"predicted salaries are excluded and the limited disclosed median is {comp['median']:,.0f} {curr}."
+        )
+    else:
+        compensation_lead = (
+            f"Insufficient disclosure (0 of {n_rel} {_plural(n_rel, 'posting')}, 0%) for {curr} annual salary "
+            f"(predicted values excluded)."
+        )
+
+    n_ana = counts.get("analysed", 0)
+    skills_lead = f"Top skills mentioned in snippets across {n_ana} analysed {_plural(n_ana, 'posting')}: {skills_str}."
+
+    outlook_label = outlook.get("label", "Competitive")
+    outlook_lead = (
+        ""
+        if n_rel == 0
+        else f"Demand rubric rated '{outlook_label}' across {n_rel} relevant {_plural(n_rel, 'posting')}."
+    )
+    return {
+        "summary_lead": summary_lead,
+        "demand_lead": demand_lead,
+        "compensation_lead": compensation_lead,
+        "skills_lead": skills_lead,
+        "outlook_lead": outlook_lead,
+    }
 
 
 def allowed_numbers_from_stats(stats: dict[str, Any]) -> set[float]:
@@ -106,15 +212,9 @@ def build_deterministic_narrative(request: dict[str, Any], stats: dict[str, Any]
     role = request.get("role") or "target role"
     loc = request.get("location") or request.get("country", "target market")
     counts = stats.get("counts", {})
-    demand = stats.get("demand", {})
-    comp = stats.get("compensation", {})
-    skills = stats.get("skills", {})
     outlook_label = (stats.get("outlook") or {}).get("label", "Competitive")
-
     n_rel = counts.get("relevant", 0)
-    n_disc = comp.get("n_disclosed", 0)
-    top_names = [s["skill"] for s in (skills.get("top_skills") or [])[:5]]
-    skills_str = ", ".join(top_names) if top_names else "none consistently identified in snippets"
+    facts = format_stats_facts(stats, request=request)
 
     if n_rel == 0:
         summary = (
@@ -123,54 +223,17 @@ def build_deterministic_narrative(request: dict[str, Any], stats: dict[str, Any]
         )
     else:
         summary = (
-            f"{counts.get('total_matches', n_rel)} total matches, {counts.get('raw', n_rel)} sampled, {n_rel} relevant "
-            f"for {role} in {loc} across {demand.get('distinct_employers', 0)} distinct {_plural(demand.get('distinct_employers', 0), 'employer')}. "
-            f"Employer-disclosed salary data covers {n_disc} of {n_rel} {_plural(n_rel, 'posting')} ({_fmt_pct(n_disc, n_rel)}), and posting volume reflects demand rather than candidate supply."
+            f"{facts['summary_lead']} "
+            f"Posting volume reflects employer demand rather than candidate supply."
         )
 
-    if comp.get("median") is not None and comp.get("has_band"):
-        pay_stmt = (
-            f"{n_disc} of {n_rel} {_plural(n_rel, 'posting')} ({_fmt_pct(n_disc, n_rel)}) disclose annual "
-            f"{(comp.get('currency') or 'local currency')} salary (median {comp['median']:,.0f}, IQR {comp['p25']:,.0f}-{comp['p75']:,.0f})."
-        )
-    elif comp.get("median") is not None:
-        pay_stmt = (
-            f"Insufficient disclosure ({n_disc} of {n_rel} {_plural(n_rel, 'posting')}, {_fmt_pct(n_disc, n_rel)}) to recommend a salary band; "
-            f"predicted salaries are excluded and the single/limited disclosed median is {comp['median']:,.0f} {(comp.get('currency') or 'local currency')}."
-        )
-    else:
-        pay_stmt = (
-            f"Insufficient disclosure (0 of {n_rel} {_plural(n_rel, 'posting')}, 0%) for {(comp.get('currency') or 'local currency')} annual salary "
-            f"(predicted values excluded)."
-        )
-    n_known = demand.get("n_known_dates", 0)
-    n_7d = demand.get("n_within_7d", 0)
-    freshness_str = (
-        f"{n_7d} of {n_known} dated {_plural(n_known, 'posting')} ({_fmt_pct(n_7d, n_known)}) appeared in the past 7 days"
-        if n_known
-        else "posting dates were unavailable"
-    )
-    demand_stmt = (
-        f"Found {n_rel} relevant {_plural(n_rel, 'posting')} from {demand.get('distinct_employers', 0)} {_plural(demand.get('distinct_employers', 0), 'employer')}; "
-        f"{freshness_str}."
-    )
-    n_ana = counts.get("analysed", 0)
-    skills_stmt = f"Top skills mentioned in snippets across {n_ana} analysed {_plural(n_ana, 'posting')}: {skills_str}."
-
-    if n_rel == 0:
-        reason = _format_outlook_reason("", outlook_label, n_rel)
-    else:
-        reason = _format_outlook_reason(
-            f"Demand rubric rated '{outlook_label}' across {n_rel} relevant {_plural(n_rel, 'posting')}",
-            outlook_label,
-            n_rel,
-        )
+    reason = _format_outlook_reason(facts["outlook_lead"], outlook_label, n_rel)
     return BriefNarrative(
         summary=summary,
         insight_texts=[
-            {"id": "demand", "statement": demand_stmt},
-            {"id": "compensation", "statement": pay_stmt},
-            {"id": "skills", "statement": skills_stmt},
+            {"id": "demand", "statement": facts["demand_lead"]},
+            {"id": "compensation", "statement": facts["compensation_lead"]},
+            {"id": "skills", "statement": facts["skills_lead"]},
         ],
         recommended_job_title=role,
         outlook_reason=reason,
@@ -189,6 +252,8 @@ def assemble_market_brief(
     limitations: list[str],
     prompt_versions: dict[str, str],
     node_metrics: list[dict[str, Any]] | None = None,
+    request: dict[str, Any] | None = None,
+    used_llm: bool = False,
 ) -> MarketBrief:
     counts = stats["counts"]
     comp = stats["compensation"]
@@ -196,32 +261,49 @@ def assemble_market_brief(
     skills = stats["skills"]
     text_by_id = {t.id: t.statement for t in narrative.insight_texts}
     ev_map = stats.get("evidence") or {}
+    facts = format_stats_facts(stats, request=request)
+
     def _ev_items(key: str) -> list[EvidenceItem]:
         return [EvidenceItem.model_validate(x) for x in (ev_map.get(key) or [])]
+
+    def _inject_statement(key: str, lead: str) -> str:
+        qual = _clean_prose_text(text_by_id.get(key, "")).strip()
+        if used_llm and qual:
+            return f"{lead} {qual}".strip()
+        return qual or lead
+
+    if used_llm:
+        qual_sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", _clean_prose_text(narrative.summary).strip()) if s.strip()]
+        summary_text = " ".join([facts["summary_lead"], *qual_sents[:2]]).strip()
+    else:
+        summary_text = _clean_prose_text(narrative.summary)
 
     insights = [
         Insight(
             id="demand",
             dimension="demand",
-            statement=_clean_prose_text(text_by_id.get("demand", "")),
+            statement=_inject_statement("demand", facts["demand_lead"]),
             confidence=conf["demand"],
             n_postings=counts["relevant"],
+            evidence_tags=derive_evidence_tags("demand", stats, used_llm=used_llm),
             evidence=_ev_items("demand"),
         ),
         Insight(
             id="compensation",
             dimension="compensation",
-            statement=_clean_prose_text(text_by_id.get("compensation", "")),
+            statement=_inject_statement("compensation", facts["compensation_lead"]),
             confidence=conf["compensation"],
             n_postings=comp["n_disclosed"],
+            evidence_tags=derive_evidence_tags("compensation", stats, used_llm=used_llm),
             evidence=_ev_items("compensation"),
         ),
         Insight(
             id="skills",
             dimension="skills",
-            statement=_clean_prose_text(text_by_id.get("skills", "")),
+            statement=_inject_statement("skills", facts["skills_lead"]),
             confidence=conf["skills"],
             n_postings=counts["with_description"],
+            evidence_tags=derive_evidence_tags("skills", stats, used_llm=used_llm),
             evidence=_ev_items("skills"),
         ),
     ]
@@ -263,7 +345,7 @@ def assemble_market_brief(
     ]
 
     return MarketBrief(
-        summary=_clean_prose_text(narrative.summary),
+        summary=summary_text,
         insights=insights,
         recommendations=Recommendations(
             job_title=narrative.recommended_job_title,
@@ -274,7 +356,9 @@ def assemble_market_brief(
         hiring_outlook=HiringOutlook(
             label=stats["outlook"]["label"],
             reason=_format_outlook_reason(
-                _clean_prose_text(narrative.outlook_reason),
+                f"{facts['outlook_lead']} {_clean_prose_text(narrative.outlook_reason)}".strip()
+                if used_llm and facts["outlook_lead"]
+                else _clean_prose_text(narrative.outlook_reason),
                 stats["outlook"]["label"],
                 counts["relevant"],
             ),
@@ -305,7 +389,8 @@ def to_json(brief: MarketBrief) -> str:
 def to_markdown(b: MarketBrief) -> str:
     out = ["# Talent Market Brief", "", "## Summary", b.summary, "", "## Insights"]
     for i in b.insights:
-        out.append(f"- **[{i.confidence}]** {i.statement} _(based on {i.n_postings} {_plural(i.n_postings, 'posting')})_")
+        tags = f" [{' · '.join(i.evidence_tags)}]" if i.evidence_tags else ""
+        out.append(f"- **[{i.confidence}]**{tags} {i.statement} _(based on {i.n_postings} {_plural(i.n_postings, 'posting')})_")
         if i.evidence:
             out.append(f"  <details><summary>Evidence ({len(i.evidence)} sample {_plural(len(i.evidence), 'posting')})</summary>")
             for ev in i.evidence:

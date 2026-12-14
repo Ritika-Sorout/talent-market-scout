@@ -82,14 +82,14 @@ def test_over_200_postings_batched_via_send_and_produces_brief():
         RelevanceBatch: _rel,
         BatchSkillsOutput: _skills,
         BriefNarrative: BriefNarrative(
-            summary="Retrieved 230 relevant Data Analyst postings in Bangalore. Disclosed annual pay is available across postings.",
+            summary="Demand for Data Analysts in Bangalore spans numerous hiring employers. Disclosed pay bands provide directional salary clarity across snippets.",
             insight_texts=[
-                {"id": "demand", "statement": "Found 230 relevant postings across 35 employers."},
-                {"id": "compensation", "statement": "Disclosed annual INR median is 1,125,000."},
-                {"id": "skills", "statement": "SQL and PostgreSQL appear across all 230 snippets."},
+                {"id": "demand", "statement": "Posting volume reflects broad employer activity."},
+                {"id": "compensation", "statement": "Disclosed annual salaries cover multiple employers."},
+                {"id": "skills", "statement": "SQL and PostgreSQL lead snippet skill requirements."},
             ],
             recommended_job_title="Data Analyst",
-            outlook_reason="High volume of 230 postings across 35 employers shows Competitive demand.",
+            outlook_reason="Broad posting volume indicates competitive hiring demand.",
         ),
     }
 
@@ -98,6 +98,7 @@ def test_over_200_postings_batched_via_send_and_produces_brief():
     assert len(batch_calls) == 5  # ceil(230 / 50) == 5 parallel Send workers
     assert out["stats"]["counts"]["analysed"] == 230
     assert out["brief"]["recommendations"]["top_skills"][:2] == ["PostgreSQL", "SQL"]
+    assert "Interpreted" in out["brief"]["insights"][0]["evidence_tags"]
     assert "## Hiring outlook" in out["markdown"]
 
 

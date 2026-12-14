@@ -23,9 +23,9 @@ from app.config import (
     MIN_RELEVANT,
 )
 from app.prompts import (
-    BRIEF_V1,
-    CLARITY_V1,
-    FETCH_TOOL_V1,
+    BRIEF_V2,
+    CLARITY_V2,
+    FETCH_TOOL_V2,
     INTAKE_V1,
     MERGE_ANSWERS_V1,
     PLAN_SEARCH_V1,
@@ -34,10 +34,9 @@ from app.prompts import (
     SKILLS_BATCH_V1,
 )
 from app.render import (
-    allowed_numbers_from_stats,
     assemble_market_brief,
     build_deterministic_narrative,
-    find_ungrounded_numbers,
+    find_digits_in_prose,
     to_markdown,
 )
 from app.schemas import (
@@ -166,7 +165,7 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
 
     def assess_clarity(state: AgentState) -> dict[str, Any]:
         req = state.get("request") or {}
-        prompt = CLARITY_V1.format(
+        prompt = CLARITY_V2.format(
             raw_request=state.get("raw_request", ""),
             parsed_json=json.dumps(req),
             allowed_countries=ALLOWED_COUNTRIES,
@@ -295,7 +294,7 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
         country = plan.get("country") if plan.get("country") in ALLOWED_COUNTRIES else "gb"
         llm_tools = llm_factory("fetch").bind_tools([search_tool])
         sys_msg = SystemMessage(
-            content=FETCH_TOOL_V1.format(
+            content=FETCH_TOOL_V2.format(
                 plan_json=json.dumps(plan),
                 max_calls=MAX_TOOL_CALLS_PER_NODE,
                 country=country,
@@ -589,24 +588,23 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
         cache_hits = sum(1 for entry in fetch_log if entry.get("cache_hit"))
         outlook_label = (stats.get("outlook") or {}).get("label", "Competitive")
 
-        base_prompt = BRIEF_V1.format(
+        base_prompt = BRIEF_V2.format(
             request_json=json.dumps(req),
             stats_json=json.dumps(stats),
             outlook_label=outlook_label,
             limitations_json=json.dumps(limitations),
             assumptions_json=json.dumps(assumptions),
         )
-        allowed = allowed_numbers_from_stats(stats)
-        structured = llm_factory("write_brief").with_structured_output(BriefNarrative)
 
-        def _check_grounded(cand: BriefNarrative) -> str | None:
+        def _check_no_digits(cand: BriefNarrative) -> str | None:
             combined = " ".join([cand.summary, cand.outlook_reason, *(t.statement for t in cand.insight_texts)])
-            bad = find_ungrounded_numbers(combined, allowed)
-            return f"Remove ungrounded numbers {bad}; use ONLY numbers from <stats>" if bad else None
+            bad = find_digits_in_prose(combined)
+            return f"Remove all digits/numbers {bad}; Python injects exact numbers from stats" if bad else None
 
         narrative, est_tok, used_fb, _err = _invoke_with_repair(
-            llm_factory, "write_brief", BriefNarrative, base_prompt, validate_fn=_check_grounded
+            llm_factory, "write_brief", BriefNarrative, base_prompt, validate_fn=_check_no_digits
         )
+        used_llm = narrative is not None
         new_errors: list[str] = []
         new_assumptions: list[str] = []
         if used_fb:
@@ -628,6 +626,8 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
             limitations=limitations,
             prompt_versions=PROMPT_VERSIONS,
             node_metrics=list(state.get("node_metrics") or []) + [{"node": "write_brief", "est_tokens": est_tok}],
+            request=req,
+            used_llm=used_llm,
         )
         return {"brief": brief.model_dump(), "errors": new_errors, "assumptions": new_assumptions, "node_metrics": [{"node": "write_brief", "est_tokens": est_tok}]}
 

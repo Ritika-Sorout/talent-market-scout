@@ -1,7 +1,14 @@
 import re
 
 from app.analysis import compute_all_stats
-from app.render import assemble_market_brief, build_deterministic_narrative, to_markdown
+from app.render import (
+    allowed_numbers_from_stats,
+    assemble_market_brief,
+    build_deterministic_narrative,
+    find_digits_in_prose,
+    find_ungrounded_numbers,
+    to_markdown,
+)
 from app.schemas import BriefNarrative
 
 
@@ -160,3 +167,114 @@ def test_zero_posting_outlook_reason_and_supply_caveat():
     assert brief.hiring_outlook.reason.startswith("Insufficient evidence")
     assert "Low confidence" in brief.hiring_outlook.reason
     assert brief.hiring_outlook.reason.endswith("Based on posting volume only; does not measure candidate supply.")
+
+
+def test_derived_evidence_tags_reflect_actual_data():
+    brief_full, _ = _build_brief_for_disclosed(6, 12)
+    # _build_brief_for_disclosed uses deterministic fallback (used_llm=False)
+    for ins in brief_full.insights:
+        assert ins.evidence_tags == ["Observed", "Computed"]
+
+    # n_disclosed == 0 -> compensation omits Observed
+    stats_no_pay = compute_all_stats(
+        postings=[{"id": "p1", "title": "Analyst", "company": "Co1", "description": "SQL", "salary_is_predicted": False, "created": "2026-12-10T00:00:00Z"}],
+        batch_results=[{"batch_index": 0, "skills_by_id": {"p1": ["SQL"]}}],
+        country="in",
+        retry_count=0,
+        retries_exhausted=False,
+        n_raw=1,
+        n_after_dedupe=1,
+        total_matches=1,
+    )
+    brief_no_pay = assemble_market_brief(
+        narrative=BriefNarrative(
+            summary="Demand exists locally. Disclosure is absent across listings.",
+            insight_texts=[
+                {"id": "demand", "statement": "Active demand is present."},
+                {"id": "compensation", "statement": "Employers omitted pay figures."},
+                {"id": "skills", "statement": "Core query skills appear in snippets."},
+            ],
+            recommended_job_title="Analyst",
+            outlook_reason="Moderate employer interest.",
+        ),
+        stats=stats_no_pay,
+        clarification_qa=[],
+        retries=0,
+        cache_hits=0,
+        errors=[],
+        assumptions=[],
+        limitations=[],
+        prompt_versions={"write_brief": "v2"},
+        request={"role": "Analyst", "location": "Bangalore"},
+        used_llm=True,
+    )
+    by_id = {i.id: i for i in brief_no_pay.insights}
+    assert by_id["demand"].evidence_tags == ["Observed", "Computed", "Interpreted"]
+    assert by_id["compensation"].evidence_tags == ["Computed", "Interpreted"]
+    assert by_id["skills"].evidence_tags == ["Observed", "Computed", "Interpreted"]
+
+    # Zero postings -> no Observed or Computed tags anywhere
+    stats_zero = compute_all_stats(
+        postings=[], batch_results=[], country="us", retry_count=2, retries_exhausted=True, n_raw=0, n_after_dedupe=0, total_matches=0
+    )
+    brief_zero = assemble_market_brief(
+        narrative=build_deterministic_narrative({"role": "Analyst", "location": "Nowhere"}, stats_zero),
+        stats=stats_zero,
+        clarification_qa=[],
+        retries=2,
+        cache_hits=0,
+        errors=[],
+        assumptions=[],
+        limitations=["None"],
+        prompt_versions={"write_brief": "v2"},
+        used_llm=False,
+    )
+    for ins in brief_zero.insights:
+        assert ins.evidence_tags == []
+
+
+def test_digit_guard_and_brief_numbers_match_stats():
+    assert find_digits_in_prose("Employer demand is broad across sectors.") == []
+    assert find_digits_in_prose("Found 99 postings with 15% lift.") == ["99", "15%"]
+
+    brief_full, _ = _build_brief_for_disclosed(6, 12)
+    postings = [
+        {"id": f"p{i}", "title": "Analyst", "company": f"Co{i}", "description": "SQL", "salary_min": 800000 + i * 50000, "salary_max": 900000 + i * 50000, "salary_is_predicted": False, "created": "2026-12-10T00:00:00Z"}
+        for i in range(6)
+    ]
+    stats = compute_all_stats(
+        postings=postings,
+        batch_results=[{"batch_index": 0, "skills_by_id": {p["id"]: ["SQL"] for p in postings}}],
+        country="in",
+        retry_count=0,
+        retries_exhausted=False,
+        n_raw=10,
+        n_after_dedupe=8,
+        total_matches=25,
+    )
+    brief = assemble_market_brief(
+        narrative=BriefNarrative(
+            summary="Employer demand is healthy in Bangalore. Disclosed salaries offer directional guidance.",
+            insight_texts=[
+                {"id": "demand", "statement": "Multiple employers are hiring."},
+                {"id": "compensation", "statement": "Annual pay disclosures cover multiple firms."},
+                {"id": "skills", "statement": "Structured query tooling stands out."},
+            ],
+            recommended_job_title="Analyst",
+            outlook_reason="Healthy multi-employer demand.",
+        ),
+        stats=stats,
+        clarification_qa=[],
+        retries=0,
+        cache_hits=0,
+        errors=[],
+        assumptions=[],
+        limitations=[],
+        prompt_versions={"write_brief": "v2"},
+        request={"role": "Analyst", "location": "Bangalore"},
+        used_llm=True,
+    )
+    allowed = allowed_numbers_from_stats(stats)
+    all_prose = " ".join([brief.summary, brief.hiring_outlook.reason, *(i.statement for i in brief.insights)])
+    assert find_ungrounded_numbers(all_prose, allowed) == []
+    assert brief_full.insights[0].n_postings == 12

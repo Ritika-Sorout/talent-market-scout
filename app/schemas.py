@@ -95,12 +95,16 @@ class MarketSnapshot(BaseModel):
     seniority_mix: dict[str, int] = Field(default_factory=dict)
 
 
+EvidenceTag = Literal["Observed", "Computed", "Interpreted"]
+
+
 class Insight(BaseModel):
     id: str
     dimension: Literal["demand", "compensation", "skills"]
     statement: str
     confidence: Confidence
     n_postings: int = Field(ge=0)
+    evidence_tags: list[EvidenceTag] = Field(default_factory=list)
     evidence: list[EvidenceItem] = Field(default_factory=list)
 
 
