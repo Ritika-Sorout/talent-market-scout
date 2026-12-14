@@ -16,6 +16,7 @@ class AgentState(TypedDict, total=False):
     errors: Annotated[list[str], operator.add]
     assumptions: Annotated[list[str], operator.add]
     limitations: Annotated[list[str], operator.add]
+    node_metrics: Annotated[list[dict[str, Any]], operator.add]
 
     # --- search & data ---
     search_plan: dict[str, Any]

@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash")
 
 ALLOWED_COUNTRIES = ("gb", "us", "in", "ca", "au", "sg", "de", "fr", "nl")
 COUNTRY_CURRENCY = {

@@ -138,6 +138,7 @@ class RunNotes(BaseModel):
     assumptions: list[str] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
     prompt_versions: dict[str, str] = Field(default_factory=dict)
+    node_metrics: list[dict[str, Any]] = Field(default_factory=list)
 
 
 def _count_sentences(text: str) -> int:

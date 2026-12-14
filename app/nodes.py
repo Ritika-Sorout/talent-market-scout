@@ -1,3 +1,4 @@
+import time
 import json
 import re
 from typing import Any, Callable
@@ -53,6 +54,36 @@ from app.tools import make_search_jobs_tool, validate_search_args
 
 _SENIORITY_RE = re.compile(r"\b(senior|sr\.?|junior|jr\.?|lead|principal|staff|intern|entry[- ]level)\b", re.I)
 
+
+
+def _invoke_with_repair(
+    llm_factory: Callable[[str], Any],
+    role: str,
+    schema: Any,
+    base_prompt: str,
+    validate_fn: Any = None,
+) -> tuple[Any | None, int, bool, str | None]:
+    """Try primary model (2 attempts with repair), then fallback model once. Returns (obj, est_tokens, used_fallback, err)."""
+    prompt = base_prompt
+    est_tokens = 0
+    last_err: str | None = None
+    roles = (role, role, f"{role}_fallback")
+    for idx, r in enumerate(roles):
+        est_tokens += max(1, len(prompt) // 4)
+        try:
+            obj = llm_factory(r).with_structured_output(schema).invoke(prompt)
+            if validate_fn is not None:
+                bad = validate_fn(obj)
+                if bad:
+                    last_err = f"Validation feedback: {bad}"
+                    prompt = f"{base_prompt}\nCORRECTION: {bad}. Fix and retry."
+                    continue
+            est_tokens += max(1, len(str(obj)) // 4)
+            return obj, est_tokens, (idx == 2), None
+        except (ValidationError, Exception) as exc:
+            last_err = str(exc)
+            prompt = f"{base_prompt}\nCORRECTION: Previous output failed validation ({exc}). Fix and retry."
+    return None, est_tokens, False, last_err
 
 def _pair_qa(questions: list[str], answers: Any) -> list[dict[str, str]]:
     if isinstance(answers, dict) and "answers" in answers:
@@ -464,26 +495,18 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
         allowed = allowed_numbers_from_stats(stats)
         structured = llm_factory("write_brief").with_structured_output(BriefNarrative)
 
-        narrative: BriefNarrative | None = None
+        def _check_grounded(cand: BriefNarrative) -> str | None:
+            combined = " ".join([cand.summary, cand.outlook_reason, *(t.statement for t in cand.insight_texts)])
+            bad = find_ungrounded_numbers(combined, allowed)
+            return f"Remove ungrounded numbers {bad}; use ONLY numbers from <stats>" if bad else None
+
+        narrative, est_tok, used_fb, _err = _invoke_with_repair(
+            llm_factory, "write_brief", BriefNarrative, base_prompt, validate_fn=_check_grounded
+        )
         new_errors: list[str] = []
         new_assumptions: list[str] = []
-        prompt = base_prompt
-
-        for _attempt in range(3):
-            try:
-                cand = structured.invoke(prompt)
-                combined_text = " ".join([cand.summary, cand.outlook_reason, *(t.statement for t in cand.insight_texts)])
-                ungrounded = find_ungrounded_numbers(combined_text, allowed)
-                if ungrounded:
-                    prompt = (
-                        f"{base_prompt}\nCORRECTION: Your previous draft used ungrounded numbers {ungrounded} "
-                        f"not present in <stats>. Rewrite using ONLY numbers from <stats>."
-                    )
-                    continue
-                narrative = cand
-                break
-            except (ValidationError, Exception) as exc:
-                prompt = f"{base_prompt}\nCORRECTION: Previous output failed validation ({exc}). Fix and retry."
+        if used_fb:
+            new_assumptions.append("Used fallback model for write_brief after primary retries failed.")
 
         if narrative is None:
             narrative = build_deterministic_narrative(req, stats)
@@ -500,26 +523,43 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
             assumptions=assumptions + new_assumptions,
             limitations=limitations,
             prompt_versions=PROMPT_VERSIONS,
+            node_metrics=list(state.get("node_metrics") or []) + [{"node": "write_brief", "est_tokens": est_tok}],
         )
-        return {"brief": brief.model_dump(), "errors": new_errors, "assumptions": new_assumptions}
+        return {"brief": brief.model_dump(), "errors": new_errors, "assumptions": new_assumptions, "node_metrics": [{"node": "write_brief", "est_tokens": est_tok}]}
 
     def render_outputs(state: AgentState) -> dict[str, Any]:
         brief = MarketBrief.model_validate(state["brief"])
         return {"markdown": to_markdown(brief)}
 
+    def _timed(name: str, fn: Callable[[Any], dict[str, Any]]) -> Callable[[Any], dict[str, Any]]:
+        def wrapper(st: Any) -> dict[str, Any]:
+            t0 = time.perf_counter()
+            upd = fn(st)
+            ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            if "node_metrics" not in upd:
+                upd = dict(upd)
+                upd["node_metrics"] = [{"node": name, "duration_ms": ms}]
+            else:
+                metrics = [dict(m) for m in upd["node_metrics"]]
+                if metrics:
+                    metrics[-1].setdefault("duration_ms", ms)
+                upd["node_metrics"] = metrics
+            return upd
+        return wrapper
+
     return {
-        "intake": intake,
-        "assess_clarity": assess_clarity,
+        "intake": _timed("intake", intake),
+        "assess_clarity": _timed("assess_clarity", assess_clarity),
         "clarify": clarify,
-        "merge_answers": merge_answers,
-        "plan_search": plan_search,
+        "merge_answers": _timed("merge_answers", merge_answers),
+        "plan_search": _timed("plan_search", plan_search),
         "approve_plan": approve_plan,
-        "fetch_postings": fetch_postings,
-        "dedupe_and_validate": dedupe_and_validate,
-        "broaden_search": broaden_search,
+        "fetch_postings": _timed("fetch_postings", fetch_postings),
+        "dedupe_and_validate": _timed("dedupe_and_validate", dedupe_and_validate),
+        "broaden_search": _timed("broaden_search", broaden_search),
         "dispatch_batches": dispatch_batches,
-        "analyse_batch": analyse_batch,
-        "compute_stats": compute_stats,
-        "write_brief": write_brief,
-        "render_outputs": render_outputs,
+        "analyse_batch": _timed("analyse_batch", analyse_batch),
+        "compute_stats": _timed("compute_stats", compute_stats),
+        "write_brief": _timed("write_brief", write_brief),
+        "render_outputs": _timed("render_outputs", render_outputs),
     }

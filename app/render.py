@@ -120,6 +120,7 @@ def assemble_market_brief(
     assumptions: list[str],
     limitations: list[str],
     prompt_versions: dict[str, str],
+    node_metrics: list[dict[str, Any]] | None = None,
 ) -> MarketBrief:
     counts = stats["counts"]
     comp = stats["compensation"]
@@ -198,6 +199,7 @@ def assemble_market_brief(
             assumptions=list(assumptions),
             limitations=list(limitations),
             prompt_versions=dict(prompt_versions),
+            node_metrics=list(node_metrics or []),
         ),
     )
 
