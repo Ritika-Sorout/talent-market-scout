@@ -130,3 +130,33 @@ def test_total_matches_vs_sampled_vs_relevant_rendered():
     assert "180 total matches, 125 sampled, 120 relevant" in md
     assert "within 30 days" not in brief.insights[0].statement.lower()
     assert "in the past 7 days" in brief.insights[0].statement
+
+
+def test_zero_posting_outlook_reason_and_supply_caveat():
+    stats = compute_all_stats(
+        postings=[],
+        batch_results=[],
+        country="us",
+        retry_count=2,
+        retries_exhausted=True,
+        n_raw=0,
+        n_after_dedupe=0,
+        total_matches=0,
+    )
+    narrative = build_deterministic_narrative({"role": "Engineer", "location": "Nowhere"}, stats)
+    brief = assemble_market_brief(
+        narrative=narrative,
+        stats=stats,
+        clarification_qa=[],
+        retries=2,
+        cache_hits=0,
+        errors=[],
+        assumptions=[],
+        limitations=["No postings found."],
+        prompt_versions={"write_brief": "v1"},
+    )
+    assert brief.hiring_outlook.label == "Competitive"
+    assert "\n" not in brief.hiring_outlook.reason
+    assert brief.hiring_outlook.reason.startswith("Insufficient evidence")
+    assert "Low confidence" in brief.hiring_outlook.reason
+    assert brief.hiring_outlook.reason.endswith("Based on posting volume only; does not measure candidate supply.")

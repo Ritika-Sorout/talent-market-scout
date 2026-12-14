@@ -84,6 +84,23 @@ def _clean_prose_text(text: str) -> str:
     return out
 
 
+_SUPPLY_CAVEAT = "Based on posting volume only; does not measure candidate supply."
+
+
+def _format_outlook_reason(raw_reason: str, label: str, n_relevant: int) -> str:
+    """Keep outlook reason to a single line, define Competitive, and always append supply caveat."""
+    if n_relevant <= 0:
+        return f"Insufficient evidence (0 relevant postings, Low confidence). {_SUPPLY_CAVEAT}"
+    cleaned = " ".join((raw_reason or "").split()).strip()
+    cleaned = re.sub(r"\s*Based on posting volume only;?\s*does not measure candidate supply\.?", "", cleaned, flags=re.I).strip()
+    if cleaned and not cleaned.endswith((".", "!", "?")):
+        cleaned += "."
+    if label == "Competitive" and "competitive means" not in cleaned.lower():
+        defn = "Competitive means multiple employers are actively hiring for this role."
+        cleaned = f"{cleaned} {defn}".strip()
+    return f"{cleaned} {_SUPPLY_CAVEAT}".strip()
+
+
 def build_deterministic_narrative(request: dict[str, Any], stats: dict[str, Any]) -> BriefNarrative:
     """Safe fallback narrative built 100% from computed stats when LLM brief generation/grounding fails."""
     role = request.get("role") or "target role"
@@ -140,9 +157,14 @@ def build_deterministic_narrative(request: dict[str, Any], stats: dict[str, Any]
     n_ana = counts.get("analysed", 0)
     skills_stmt = f"Top skills mentioned in snippets across {n_ana} analysed {_plural(n_ana, 'posting')}: {skills_str}."
 
-    reason = (
-        f"Heuristic label '{outlook_label}' based on {n_rel} relevant postings; volume indicates demand, not talent supply."
-    )
+    if n_rel == 0:
+        reason = _format_outlook_reason("", outlook_label, n_rel)
+    else:
+        reason = _format_outlook_reason(
+            f"Demand rubric rated '{outlook_label}' across {n_rel} relevant {_plural(n_rel, 'posting')}",
+            outlook_label,
+            n_rel,
+        )
     return BriefNarrative(
         summary=summary,
         insight_texts=[
@@ -251,7 +273,11 @@ def assemble_market_brief(
         ),
         hiring_outlook=HiringOutlook(
             label=stats["outlook"]["label"],
-            reason=_clean_prose_text(narrative.outlook_reason),
+            reason=_format_outlook_reason(
+                _clean_prose_text(narrative.outlook_reason),
+                stats["outlook"]["label"],
+                counts["relevant"],
+            ),
         ),
         market_snapshot=MarketSnapshot.model_validate(stats["market_snapshot"]) if stats.get("market_snapshot") else None,
         run_notes=RunNotes(

@@ -65,3 +65,16 @@ def test_number_guard_catches_invented_stats():
     allowed = allowed_numbers_from_stats(stats)
     assert find_ungrounded_numbers("Found 12 postings with median 955,000 INR.", allowed) == []
     assert find_ungrounded_numbers("Found 999 postings with median 42,000,000.", allowed) == ["999", "42,000,000"]
+
+
+def test_outlook_label_schema_permits_hard_to_fill():
+    stats = _sample_stats()
+    narrative = build_deterministic_narrative({"role": "Data Analyst", "location": "Bangalore"}, stats)
+    brief = assemble_market_brief(
+        narrative=narrative, stats=stats, clarification_qa=[],
+        retries=0, cache_hits=0, errors=[], assumptions=[], limitations=[], prompt_versions={"write_brief": "v1"},
+    )
+    data = brief.model_dump()
+    data["hiring_outlook"]["label"] = "Hard to fill"
+    validated = MarketBrief.model_validate(data)
+    assert validated.hiring_outlook.label == "Hard to fill"

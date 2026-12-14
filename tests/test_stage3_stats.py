@@ -94,10 +94,9 @@ def test_confidence_thresholds_and_denominators():
 
 
 def test_outlook_all_branches_and_recency_stats():
-    assert choose_hiring_outlook(n_relevant=5, employer_diversity=0.2, share_7d=0.1, median=100, iqr=10, top_skills=[])[0] == "Favourable"
-    assert choose_hiring_outlook(n_relevant=60, employer_diversity=0.7, share_7d=0.2, median=100, iqr=10, top_skills=[])[0] == "Competitive"
-    skills = [{"skill": "SQL", "share": 0.7}, {"skill": "Python", "share": 0.6}, {"skill": "Tableau", "share": 0.5}]
-    assert choose_hiring_outlook(n_relevant=60, employer_diversity=0.7, share_7d=0.8, median=100, iqr=50, top_skills=skills)[0] == "Hard to fill"
+    assert choose_hiring_outlook(n_relevant=0, share_7d=None, top1_employer_share=0.0) == ("Competitive", 0, ["insufficient_evidence"])
+    assert choose_hiring_outlook(n_relevant=5, share_7d=0.1, top1_employer_share=0.6)[0] == "Favourable"
+    assert choose_hiring_outlook(n_relevant=60, share_7d=0.4, top1_employer_share=0.1)[0] == "Competitive"
 
     now = datetime(2026, 12, 14, tzinfo=timezone.utc)
     d = compute_demand_stats(

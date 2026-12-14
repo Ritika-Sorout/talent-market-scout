@@ -62,11 +62,32 @@ def test_compensation_has_band_and_bar_pct_thresholds():
 def test_outlook_uses_7d_share_not_circular_30d():
     _label, _score, signals = choose_hiring_outlook(
         n_relevant=10,
-        employer_diversity=0.2,
         share_7d=0.40,
-        median=None,
-        iqr=None,
-        top_skills=[],
+        top1_employer_share=0.5,
     )
     assert any("7d" in s for s in signals)
     assert not any("30d" in s for s in signals)
+
+
+def test_outlook_demand_rubric_boundaries_and_zero_guard():
+    # n=0 -> never Favourable, never Hard to fill
+    assert choose_hiring_outlook(n_relevant=0, share_7d=1.0, top1_employer_share=0.0) == (
+        "Competitive",
+        0,
+        ["insufficient_evidence"],
+    )
+    # Volume boundary: 29 vs 30 (with other signals off)
+    assert choose_hiring_outlook(n_relevant=29, share_7d=0.1, top1_employer_share=0.5)[1] == 0
+    assert choose_hiring_outlook(n_relevant=30, share_7d=0.1, top1_employer_share=0.5)[1] == 1
+    # 7-day freshness boundary: 0.349 vs 0.35 (with volume on -> pushes score 1->2 Favourable->Competitive)
+    assert choose_hiring_outlook(n_relevant=30, share_7d=0.349, top1_employer_share=0.5)[0] == "Favourable"
+    assert choose_hiring_outlook(n_relevant=30, share_7d=0.35, top1_employer_share=0.5)[0] == "Competitive"
+    # Top-1 employer concentration boundary: 0.251 vs 0.25 (at n=5 minimum)
+    assert choose_hiring_outlook(n_relevant=5, share_7d=0.35, top1_employer_share=0.251)[0] == "Favourable"
+    assert choose_hiring_outlook(n_relevant=5, share_7d=0.35, top1_employer_share=0.25)[0] == "Competitive"
+    # Below minimum concentration sample (n=4), low top1 share does not trigger
+    assert choose_hiring_outlook(n_relevant=4, share_7d=0.35, top1_employer_share=0.25)[1] == 1
+    # Max demand score (3/3) never maps to "Hard to fill"
+    label, score, _signals = choose_hiring_outlook(n_relevant=100, share_7d=0.9, top1_employer_share=0.1)
+    assert score == 3
+    assert label == "Competitive"

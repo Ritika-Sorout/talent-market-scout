@@ -1,7 +1,15 @@
 from datetime import datetime, timezone
 from typing import Any
 
-from app.config import MAX_AGE_DAYS, MIN_DISCLOSED
+from app.config import (
+    MAX_AGE_DAYS,
+    MIN_DISCLOSED,
+    OUTLOOK_COMPETITIVE_SCORE,
+    OUTLOOK_FRESH_7D_THRESHOLD,
+    OUTLOOK_MIN_SAMPLE_FOR_CONC,
+    OUTLOOK_TOP1_CONC_MAX,
+    OUTLOOK_VOL_THRESHOLD,
+)
 from app.utils import normalise_company, normalise_text, parse_utc_datetime
 
 _STOPWORDS = {"and", "or", "the", "of", "for", "in", "at", "to", "a", "an", "with"}
@@ -251,6 +259,8 @@ def compute_demand_stats(
 
     n_known = len(ages)
     n_rel = len(postings)
+    top1_count = max(employers.values(), default=0)
+    top1_employer_share = round(top1_count / n_rel, 3) if n_rel else 0.0
     top_employers = [
         {"company": display_name_for[k], "count": c}
         for k, c in sorted(employers.items(), key=lambda kv: (-kv[1], display_name_for[kv[0]]))[:10]
@@ -266,6 +276,7 @@ def compute_demand_stats(
         "median_age_days": round(statistics.median(ages), 1) if ages else None,
         "distinct_employers": len(employers),
         "employer_diversity": round(len(employers) / n_rel, 3) if n_rel else 0.0,
+        "top1_employer_share": top1_employer_share,
         "top_employers": top_employers,
     }
 
@@ -435,39 +446,38 @@ def assign_confidence(
 def choose_hiring_outlook(
     *,
     n_relevant: int,
-    employer_diversity: float,
     share_7d: float | None = None,
-    median: float | None = None,
-    iqr: float | None = None,
-    top_skills: list[dict[str, Any]] | None = None,
+    top1_employer_share: float = 1.0,
 ) -> tuple[str, int, list[str]]:
-    """Heuristic outlook scorer; returns (label, score, signals_triggered)."""
+    """Deterministic demand-only outlook rubric.
+
+    Signal directions (each adds +1 toward "Competitive"):
+      1. n_relevant >= OUTLOOK_VOL_THRESHOLD (30): higher posting volume -> more competing roles.
+      2. share_7d >= OUTLOOK_FRESH_7D_THRESHOLD (0.35): fresher 7-day posting share -> active hiring velocity.
+      3. top1_employer_share <= OUTLOOK_TOP1_CONC_MAX (0.25) when n_relevant >= 5: lower single-employer
+         concentration -> broader multi-employer competition.
+
+    disclosure_share is intentionally dropped (regional/company transparency rules confound competition).
+    "Hard to fill" is unreachable from posting data alone because postings do not measure candidate supply.
+    For n_relevant == 0, returns neutral label "Competitive" with ["insufficient_evidence"].
+    """
+    if n_relevant <= 0:
+        return "Competitive", 0, ["insufficient_evidence"]
+
     score = 0
     signals: list[str] = []
-    top_skills = top_skills or []
 
-    if n_relevant >= 50:
+    if n_relevant >= OUTLOOK_VOL_THRESHOLD:
         score += 1
-        signals.append("high_volume(n>=50)")
-    if employer_diversity >= 0.6 and n_relevant > 0:
+        signals.append(f"volume(n>={OUTLOOK_VOL_THRESHOLD})")
+    if share_7d is not None and share_7d >= OUTLOOK_FRESH_7D_THRESHOLD:
         score += 1
-        signals.append("high_employer_diversity(>=0.6)")
-    if share_7d is not None and share_7d >= 0.35:
+        signals.append(f"fresh_7d(>={OUTLOOK_FRESH_7D_THRESHOLD:.0%})")
+    if n_relevant >= OUTLOOK_MIN_SAMPLE_FOR_CONC and top1_employer_share <= OUTLOOK_TOP1_CONC_MAX:
         score += 1
-        signals.append("fresh_demand(>=35%_7d)")
-    if median and iqr is not None and (iqr / median) >= 0.4:
-        score += 1
-        signals.append("wide_pay_dispersion(IQR/median>=0.4)")
-    if len(top_skills) >= 3 and all(s["share"] >= 0.5 for s in top_skills[:3]):
-        score += 1
-        signals.append("niche_skill_concentration")
+        signals.append(f"low_top1_concentration(<={OUTLOOK_TOP1_CONC_MAX:.0%})")
 
-    if score <= 1:
-        label = "Favourable"
-    elif score <= 3:
-        label = "Competitive"
-    else:
-        label = "Hard to fill"
+    label = "Competitive" if score >= OUTLOOK_COMPETITIVE_SCORE else "Favourable"
     return label, score, signals
 
 
@@ -499,11 +509,8 @@ def compute_all_stats(
     )
     outlook_label, outlook_score, outlook_signals = choose_hiring_outlook(
         n_relevant=demand["n_relevant"],
-        employer_diversity=demand["employer_diversity"],
         share_7d=demand["share_7d"],
-        median=comp["median"],
-        iqr=comp["iqr"],
-        top_skills=skills["top_skills"],
+        top1_employer_share=demand["top1_employer_share"],
     )
     snapshot = compute_market_snapshot(postings, demand)
     disclosed_ids = set(comp.pop("disclosed_ids", []))
