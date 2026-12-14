@@ -47,10 +47,11 @@ Open `http://127.0.0.1:8000` for live SSE node streaming, collapsible State insp
 ## Design Decisions & Policies
 
 - **One currency, one pay period:** Country fixes market currency (`COUNTRY_CURRENCY`); annual only. Explicit hourly (`x2080`) and monthly (`x12`) salaries are normalised with logged assumptions; unlabelled sub-annual or foreign-currency postings are excluded and logged.
-- **Predicted salaries excluded:** `salary_is_predicted` values are excluded from disclosed salary median/IQR and disclosure share (reported separately as a non-disclosed reference). Missing salary is `None`, never `0`.
-- **Once-per-posting skills:** Aliases (`postgres` -> `PostgreSQL`, `py` -> `Python`, `k8s` -> `Kubernetes`) are deduplicated per posting (`set`) before counting.
-- **Confidence thresholds:** Demand (`n_relevant`: High >= 30, Medium 10-29, Low < 10); Compensation (`n_disclosed`: High >= 20 with IQR, Medium 8-19, Low < 8); Skills (`n_with_description`: capped at **Medium** for Adzuna snippets).
-- **Hiring outlook:** Scored 0-5 across volume (`n>=50`), employer diversity (`>=0.6`), 30d recency (`>=0.6`), IQR/median (`>=0.4`), and top-3 skill concentration (`>=0.5`) -> `Favourable` / `Competitive` / `Hard to fill`.
+- **Predicted salaries & minimum disclosure (`MIN_DISCLOSED = 5`):** `salary_is_predicted` values are excluded from disclosed salary median/IQR and disclosure share. When disclosed postings `< MIN_DISCLOSED`, no band is recommended (`low=None`, `high=None`) and the brief displays `"Insufficient disclosure (n of N postings, x%)"`. Missing salary is `None`, never `0`.
+- **Multi-page fetch & `total_matches`:** `fetch_postings` paginates up to `MAX_PAGE = 3` (`50` results/page), tracks Adzuna's `total_matches` for the final query separately from sampled/relevant counts, and displays `"N total matches, M sampled, K relevant"`.
+- **Once-per-posting skills & Python-scaled UI:** Aliases (`postgres` -> `PostgreSQL`, `py` -> `Python`, `k8s` -> `Kubernetes`) are deduplicated per posting (`set`) before counting. `bar_width_pct` (`count / max_count * 100`), `share_pct`, `p25`/`p75`, `has_band`, and `bar_pct` are computed in Python and passed to the UI.
+- **Demand-only hiring outlook (config-driven):** Thresholds live in `app/config.py` (`OUTLOOK_VOL_THRESHOLD = 30`, `OUTLOOK_FRESH_7D_THRESHOLD = 0.35`, `OUTLOOK_TOP1_CONC_MAX = 0.25`, `OUTLOOK_COMPETITIVE_SCORE = 2`). Uses 7-day freshness share (not circular 30-day filter) and drops `disclosure_share` (confounded by regional pay-transparency rules). `"Hard to fill"` is unreachable from posting-only data; `n=0` returns `"Competitive"` with `"Insufficient evidence"` and `Low` confidence.
+- **Structured brief invariants (`V2` prompts):** `BRIEF_V2` requires digit-free qualitative prose (`find_digits_in_prose` guard rejects digits); Python injects pre-formatted quantitative facts (`format_stats_facts`) and derives per-insight `evidence_tags` (`Observed`, `Computed`, `Interpreted`) from actual data presence. Unusable/gibberish inputs (`_is_structurally_usable` + `ClarityAssessment.unintelligible`) short-circuit via `request["unusable"]` without overloading `retry_count`.
 
 ## Testing, Samples & Limitations
 
@@ -58,8 +59,9 @@ Open `http://127.0.0.1:8000` for live SSE node streaming, collapsible State insp
 pytest -q
 ~~~
 
-- **Samples:** `samples/clear_request.{json,md}` and `samples/ambiguous_request.{json,md}` (real live runs).
-- **Limitations:** Snippet-bounded skills; posting volume != talent supply; disclosed salaries are a minority of postings (4/46 Bangalore, 6/49 Austin); single-market currency per brief.
-- **Write-up & License:** `docs/writeup.md` and `LICENSE` (MIT). CI runs `pytest -q` on push/PR via `.github/workflows/ci.yml`.
+- **Samples:** `samples/clear_request.{json,md}` and `samples/ambiguous_request.{json,md}` (regenerated from real Gemini + Adzuna runs).
+- **CI & Python versions:** `.github/workflows/ci.yml` configures GitHub Actions on Python `3.12`, `3.13`, and `3.15`; local test verification ran on Python `3.15.2`.
+- **Limitations:** Snippet-bounded skills; posting volume != talent supply; low disclosed-salary shares suppress bands when `< 5` disclosed postings exist; single-market currency per brief.
+- **Write-up & License:** `docs/writeup.md` and `LICENSE` (MIT).
 
 _Job data: Adzuna_

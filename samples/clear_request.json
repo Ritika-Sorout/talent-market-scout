@@ -1,76 +1,319 @@
 {
-  "summary": "The talent market for Data Analyst positions in Bangalore features 46 relevant postings from 41 distinct employers. Compensation data shows a median annual salary of 1525000 INR based on 4 disclosed postings.",
+  "summary": "202 total matches, 150 sampled, 67 relevant for Data Analyst in Bangalore across 56 distinct employers (4 of 67 postings, 6% disclose pay). The talent market for Data Analyst roles in Bangalore exhibits healthy hiring activity across numerous distinct employers. With diverse companies recruiting actively, candidates face a dynamic and competitive landscape.",
   "insights": [
     {
       "id": "demand",
       "dimension": "demand",
-      "statement": "Demand is evidenced by 46 relevant postings from 41 distinct employers, with 18 postings within 7 days and all 46 postings within 30 days. Posting volume represents demand evidence and not talent supply.",
+      "statement": "Found 67 relevant postings from 56 employers; 23 of 67 dated postings (34.3%) appeared in the past 7 days. Hiring momentum is supported by a broad base of distinct employers and a high volume of recent postings, though overall figures reflect active job openings rather than total talent supply.",
       "confidence": "High",
-      "n_postings": 46
+      "n_postings": 67,
+      "evidence_tags": [
+        "Observed",
+        "Computed",
+        "Interpreted"
+      ],
+      "evidence": [
+        {
+          "id": "5983734064",
+          "title": "Data Analyst",
+          "company": "Smiths Detection",
+          "redirect_url": "https://www.adzuna.in/details/5983734064?utm_medium=api&utm_source=e4833947"
+        },
+        {
+          "id": "5969568911",
+          "title": "Data Analyst",
+          "company": "Eurofins GSC IT DC",
+          "redirect_url": "https://www.adzuna.in/details/5969568911?utm_medium=api&utm_source=e4833947"
+        },
+        {
+          "id": "5989783492",
+          "title": "Data Analyst",
+          "company": "India\u2019s first online school",
+          "redirect_url": "https://www.adzuna.in/details/5989783492?utm_medium=api&utm_source=e4833947"
+        },
+        {
+          "id": "5987239980",
+          "title": "Data Analyst",
+          "company": "ascendion",
+          "redirect_url": "https://www.adzuna.in/details/5987239980?utm_medium=api&utm_source=e4833947"
+        },
+        {
+          "id": "5972370915",
+          "title": "Data Analyst",
+          "company": "Gururo",
+          "redirect_url": "https://www.adzuna.in/details/5972370915?utm_medium=api&utm_source=e4833947"
+        }
+      ]
     },
     {
       "id": "compensation",
       "dimension": "compensation",
-      "statement": "Compensation metrics rely on 4 disclosed postings out of 46 relevant roles, showing a minimum of 600000 INR, a maximum of 1950000 INR, and a median annual salary of 1525000 INR in INR, with predicted salaries excluded from disclosed pay.",
+      "statement": "Insufficient disclosure (4 of 67 postings, 6%) to recommend a salary band; predicted salaries are excluded and the limited disclosed median is 1,525,000 INR. Salary data remains limited due to low disclosure rates in job descriptions, and predicted pay figures are excluded from this analysis.",
       "confidence": "Low",
-      "n_postings": 4
+      "n_postings": 4,
+      "evidence_tags": [
+        "Observed",
+        "Computed",
+        "Interpreted"
+      ],
+      "evidence": [
+        {
+          "id": "5987233012",
+          "title": "Sr. Data Analyst",
+          "company": "Time Hack Consulting",
+          "redirect_url": "https://www.adzuna.in/details/5987233012?utm_medium=api&utm_source=e4833947"
+        },
+        {
+          "id": "5997996462",
+          "title": "Senior Data Analyst",
+          "company": "Scripbox",
+          "redirect_url": "https://www.adzuna.in/details/5997996462?utm_medium=api&utm_source=e4833947"
+        },
+        {
+          "id": "5967974292",
+          "title": "Business Analyst Data Analyst JobID JC0015828",
+          "company": "WLEN WorldJobs LLP",
+          "redirect_url": "https://www.adzuna.in/details/5967974292?utm_medium=api&utm_source=e4833947"
+        },
+        {
+          "id": "5993596793",
+          "title": "Data Operation Analyst",
+          "company": "Acme Services Private Limited",
+          "redirect_url": "https://www.adzuna.in/details/5993596793?utm_medium=api&utm_source=e4833947"
+        }
+      ]
     },
     {
       "id": "skills",
       "dimension": "skills",
-      "statement": "Skill analysis across 46 analysed postings highlights Data Analytics in 6 postings and AI in 4 postings, noting that Adzuna descriptions are often snippets and skill counts reflect snippet-visible skills only.",
+      "statement": "Top skills mentioned in snippets across 67 analysed postings: Data Analytics, AI, Power BI, Application Development, Business Intelligence. Core technical competencies such as analytics and intelligence tools dominate employer requirements, noting that skill counts are constrained to visible Adzuna snippet data.",
       "confidence": "Medium",
-      "n_postings": 46
+      "n_postings": 67,
+      "evidence_tags": [
+        "Observed",
+        "Computed",
+        "Interpreted"
+      ],
+      "evidence": [
+        {
+          "id": "5983734064",
+          "title": "Data Analyst",
+          "company": "Smiths Detection",
+          "redirect_url": "https://www.adzuna.in/details/5983734064?utm_medium=api&utm_source=e4833947"
+        },
+        {
+          "id": "5969568911",
+          "title": "Data Analyst",
+          "company": "Eurofins GSC IT DC",
+          "redirect_url": "https://www.adzuna.in/details/5969568911?utm_medium=api&utm_source=e4833947"
+        },
+        {
+          "id": "5989783492",
+          "title": "Data Analyst",
+          "company": "India\u2019s first online school",
+          "redirect_url": "https://www.adzuna.in/details/5989783492?utm_medium=api&utm_source=e4833947"
+        },
+        {
+          "id": "5987239980",
+          "title": "Data Analyst",
+          "company": "ascendion",
+          "redirect_url": "https://www.adzuna.in/details/5987239980?utm_medium=api&utm_source=e4833947"
+        },
+        {
+          "id": "5972370915",
+          "title": "Data Analyst",
+          "company": "Gururo",
+          "redirect_url": "https://www.adzuna.in/details/5972370915?utm_medium=api&utm_source=e4833947"
+        }
+      ]
     }
   ],
   "recommendations": {
     "job_title": "Data Analyst",
     "salary_band": {
-      "low": 600000.0,
-      "high": 1950000.0,
+      "low": null,
+      "high": null,
       "currency": "INR",
       "period": "annual",
-      "basis": "range of 4 employer-disclosed salaries"
+      "basis": "Insufficient disclosure (4 of 67 postings, 6%)",
+      "has_band": false,
+      "p25": null,
+      "p75": null,
+      "median": 1525000.0,
+      "n_disclosed": 4,
+      "bar_pct": null
     },
     "top_skills": [
       "Data Analytics",
       "AI",
+      "Power BI",
       "Application Development",
       "Business Intelligence",
-      "SQL",
-      "Automation",
-      "Azure",
-      "Credit Risk"
+      "ETL",
+      "Intelligent Automation",
+      "SAP"
+    ],
+    "top_skill_stats": [
+      {
+        "skill": "Data Analytics",
+        "count": 9,
+        "share_pct": 13.4,
+        "bar_width_pct": 100.0
+      },
+      {
+        "skill": "AI",
+        "count": 4,
+        "share_pct": 6.0,
+        "bar_width_pct": 44.4
+      },
+      {
+        "skill": "Power BI",
+        "count": 3,
+        "share_pct": 4.5,
+        "bar_width_pct": 33.3
+      },
+      {
+        "skill": "Application Development",
+        "count": 2,
+        "share_pct": 3.0,
+        "bar_width_pct": 22.2
+      },
+      {
+        "skill": "Business Intelligence",
+        "count": 2,
+        "share_pct": 3.0,
+        "bar_width_pct": 22.2
+      },
+      {
+        "skill": "ETL",
+        "count": 2,
+        "share_pct": 3.0,
+        "bar_width_pct": 22.2
+      },
+      {
+        "skill": "Intelligent Automation",
+        "count": 2,
+        "share_pct": 3.0,
+        "bar_width_pct": 22.2
+      },
+      {
+        "skill": "SAP",
+        "count": 2,
+        "share_pct": 3.0,
+        "bar_width_pct": 22.2
+      }
     ]
   },
   "hiring_outlook": {
     "label": "Competitive",
-    "reason": "The market is competitive, driven by high employer diversity of 0.8913043478260869 and fresh demand with 100 percent of postings within 30 days."
+    "reason": "Demand rubric rated 'Competitive' across 67 relevant postings. The market is competitive due to a robust volume of recent job openings distributed across a diverse group of employers. Competitive means multiple employers are actively hiring for this role. Based on posting volume only; does not measure candidate supply."
+  },
+  "market_snapshot": {
+    "top_employers": [
+      {
+        "company": "Eurofins GSC IT DC",
+        "count": 3
+      },
+      {
+        "company": "MiQ",
+        "count": 3
+      },
+      {
+        "company": "Euromonitor",
+        "count": 2
+      },
+      {
+        "company": "India\u2019s first online school",
+        "count": 2
+      },
+      {
+        "company": "Magna International",
+        "count": 2
+      }
+    ],
+    "recency_histogram": {
+      "within_7d": 23,
+      "days_8_to_30": 44,
+      "over_30d": 0,
+      "unknown": 0
+    },
+    "remote_mix": {
+      "remote": 0,
+      "hybrid": 1,
+      "onsite": 4,
+      "unspecified": 62
+    },
+    "seniority_mix": {
+      "entry_junior": 0,
+      "mid": 3,
+      "senior_lead": 22,
+      "unspecified": 42
+    }
   },
   "run_notes": {
     "clarification": [],
-    "postings_retrieved": 50,
-    "postings_after_dedupe": 49,
-    "postings_relevant": 46,
-    "postings_analysed": 46,
+    "total_matches": 202,
+    "postings_retrieved": 150,
+    "postings_after_dedupe": 145,
+    "postings_relevant": 67,
+    "postings_analysed": 67,
     "retries": 0,
     "cache_hits": 0,
     "errors": [],
     "assumptions": [
-      "Treated 3 'unsure' postings conservatively as not relevant."
+      "Treated 6 'unsure' postings conservatively as not relevant.",
+      "Title/snippet prefilter excluded 8 unrelated postings."
     ],
     "limitations": [
       "Adzuna descriptions are often snippets; skill counts reflect snippet-visible skills only."
     ],
     "prompt_versions": {
       "intake": "v1",
-      "clarity": "v1",
+      "clarity": "v2",
       "merge_answers": "v1",
       "plan_search": "v1",
-      "fetch_tool": "v1",
+      "fetch_tool": "v2",
       "relevance": "v1",
       "skills_batch": "v1",
-      "write_brief": "v1"
-    }
+      "write_brief": "v2"
+    },
+    "node_metrics": [
+      {
+        "node": "intake",
+        "duration_ms": 802.15
+      },
+      {
+        "node": "assess_clarity",
+        "duration_ms": 983.97
+      },
+      {
+        "node": "plan_search",
+        "duration_ms": 693.24
+      },
+      {
+        "node": "fetch_postings",
+        "duration_ms": 6437.99
+      },
+      {
+        "node": "dedupe_and_validate",
+        "duration_ms": 16449.39
+      },
+      {
+        "node": "analyse_batch",
+        "duration_ms": 4201.17
+      },
+      {
+        "node": "analyse_batch",
+        "duration_ms": 2118.87
+      },
+      {
+        "node": "compute_stats",
+        "duration_ms": 5.18
+      },
+      {
+        "node": "write_brief",
+        "est_tokens": 3139
+      }
+    ]
   }
 }
