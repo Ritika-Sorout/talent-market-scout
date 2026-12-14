@@ -93,7 +93,8 @@ class AdzunaClient:
             "count": int(data.get("count") or 0),
             "postings": postings,
             "log": {"country": country, "what": what, "where": where, "page": page,
-                    "status": 200, "count": len(postings), "cache_hit": cache_hit},
+                    "status": 200, "count": len(postings), "total_matches": int(data.get("count") or 0),
+                    "cache_hit": cache_hit},
         }
 
     def search(

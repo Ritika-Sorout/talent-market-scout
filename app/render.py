@@ -106,7 +106,8 @@ def build_deterministic_narrative(request: dict[str, Any], stats: dict[str, Any]
         )
     else:
         summary = (
-            f"Retrieved {n_rel} relevant {_plural(n_rel, 'posting')} for {role} in {loc} across {demand.get('distinct_employers', 0)} distinct {_plural(demand.get('distinct_employers', 0), 'employer')}. "
+            f"{counts.get('total_matches', n_rel)} total matches, {counts.get('raw', n_rel)} sampled, {n_rel} relevant "
+            f"for {role} in {loc} across {demand.get('distinct_employers', 0)} distinct {_plural(demand.get('distinct_employers', 0), 'employer')}. "
             f"Employer-disclosed salary data covers {n_disc} of {n_rel} {_plural(n_rel, 'posting')} ({_fmt_pct(n_disc, n_rel)}), and posting volume reflects demand rather than candidate supply."
         )
 
@@ -248,6 +249,7 @@ def assemble_market_brief(
         market_snapshot=MarketSnapshot.model_validate(stats["market_snapshot"]) if stats.get("market_snapshot") else None,
         run_notes=RunNotes(
             clarification=[QA(question=x["q"], answer=x["a"]) for x in clarification_qa],
+            total_matches=counts.get("total_matches", counts["raw"]),
             postings_retrieved=counts["raw"],
             postings_after_dedupe=counts["after_dedupe"],
             postings_relevant=counts["relevant"],
@@ -303,8 +305,8 @@ def to_markdown(b: MarketBrief) -> str:
     out += ["", "## Hiring outlook", f"**{b.hiring_outlook.label}** - {b.hiring_outlook.reason}", "", "## Run notes"]
     n = b.run_notes
     out.append(
-        f"- Postings retrieved / after dedupe / relevant / analysed: "
-        f"{n.postings_retrieved} / {n.postings_after_dedupe} / {n.postings_relevant} / {n.postings_analysed}"
+        f"- {n.total_matches} total matches, {n.postings_retrieved} sampled, {n.postings_relevant} relevant "
+        f"(after dedupe: {n.postings_after_dedupe}, analysed: {n.postings_analysed})"
     )
     out.append(f"- Search retries: {n.retries} | Cache hits: {n.cache_hits}")
     for qa in n.clarification:

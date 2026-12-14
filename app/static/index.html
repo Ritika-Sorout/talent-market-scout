@@ -309,7 +309,7 @@
         <div class="card">
           <h2>Top Employers &amp; Run Notes</h2>
           <div class="row" style="margin-bottom:12px;">${empHtml}</div>
-          <div class="muted">Retrieved ${rn.postings_retrieved} · Deduped ${rn.postings_after_dedupe} · Relevant ${rn.postings_relevant} · Analysed ${rn.postings_analysed} · Retries ${rn.retries} · Cache hits ${rn.cache_hits}</div>
+          <div class="muted">${rn.total_matches ?? rn.postings_retrieved} total matches, ${rn.postings_retrieved} sampled, ${rn.postings_relevant} relevant &middot; Deduped ${rn.postings_after_dedupe} &middot; Analysed ${rn.postings_analysed} &middot; Retries ${rn.retries} &middot; Cache hits ${rn.cache_hits}</div>
           ${(rn.limitations || []).map((l) => `<div class="muted">Limitation: ${esc(l)}</div>`).join("")}
           ${(rn.errors || []).map((e) => `<div class="muted" style="color:var(--err-ink);">Error: ${esc(e)}</div>`).join("")}
         </div>`;

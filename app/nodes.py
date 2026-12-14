@@ -16,6 +16,7 @@ from app.config import (
     COUNTRY_CURRENCY,
     MAX_DAYS_OLD_LIMIT,
     MAX_PAGE,
+    MAX_PAGES_PER_FETCH,
     MAX_RESULTS_PER_PAGE,
     MAX_RETRIES,
     MAX_TOOL_CALLS_PER_NODE,
@@ -298,6 +299,23 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
         errors: list[str] = []
         assumptions: list[str] = []
         executed_valid = 0
+        stopped_on_rate_or_auth = False
+        primary_query_args: dict[str, Any] | None = None
+        primary_result: dict[str, Any] | None = None
+
+        def _record_result(res: dict[str, Any], q_args: dict[str, Any]) -> None:
+            log_entry = dict(res.get("log") or {})
+            log_entry.setdefault("country", q_args.get("country"))
+            log_entry.setdefault("what", q_args.get("what"))
+            log_entry.setdefault("where", q_args.get("where"))
+            log_entry.setdefault("page", q_args.get("page", 1))
+            if "total_matches" not in log_entry:
+                log_entry["total_matches"] = int(res.get("count") or log_entry.get("count") or 0)
+            logs.append(log_entry)
+            if res["status"] == "ok":
+                new_postings.extend(res["postings"])
+            else:
+                errors.append(f"Adzuna error ({res.get('kind')}): {res.get('http_status', res.get('detail', ''))}")
 
         try:
             ai = llm_tools.invoke([sys_msg, human_msg])
@@ -317,32 +335,65 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
                 errors.append(err or "Invalid tool arguments.")
                 continue
 
-            res = jobs_client.search(**clean_args.model_dump())
+            q_args = clean_args.model_dump()
+            res = jobs_client.search(**q_args)
             executed_valid += 1
-            logs.append(res["log"])
+            _record_result(res, q_args)
             if res["status"] == "ok":
-                new_postings.extend(res["postings"])
+                if primary_query_args is None:
+                    primary_query_args = q_args
+                    primary_result = res
             else:
-                errors.append(f"Adzuna error ({res.get('kind')}): {res.get('http_status', res.get('detail', ''))}")
                 if res.get("kind") in ("rate_limit", "auth"):
+                    stopped_on_rate_or_auth = True
                     break
 
         if executed_valid == 0:
             variants = plan.get("title_variants") or [(state.get("request") or {}).get("role") or state.get("raw_request", "")]
-            res = jobs_client.search(
-                country=country,
-                what=variants[0],
-                where=plan.get("where"),
-                page=1,
-                results_per_page=MAX_RESULTS_PER_PAGE,
-                max_days_old=plan.get("max_days_old", 30),
-            )
-            logs.append(res["log"])
+            q_args = {
+                "country": country,
+                "what": variants[0],
+                "where": plan.get("where"),
+                "page": 1,
+                "results_per_page": MAX_RESULTS_PER_PAGE,
+                "max_days_old": plan.get("max_days_old", 30),
+            }
+            res = jobs_client.search(**q_args)
+            executed_valid += 1
             assumptions.append("Executed deterministic default search because model issued no valid tool calls.")
+            _record_result(res, q_args)
             if res["status"] == "ok":
-                new_postings.extend(res["postings"])
-            else:
-                errors.append(f"Adzuna fallback error ({res.get('kind')}): {res.get('http_status', res.get('detail', ''))}")
+                primary_query_args = q_args
+                primary_result = res
+            elif res.get("kind") in ("rate_limit", "auth"):
+                stopped_on_rate_or_auth = True
+
+        # Deterministically fetch pages 2..MAX_PAGES_PER_FETCH when page 1 is full and more matches exist.
+        if (
+            not stopped_on_rate_or_auth
+            and primary_query_args is not None
+            and primary_result is not None
+            and primary_query_args.get("page", 1) == 1
+        ):
+            rpp = int(primary_query_args.get("results_per_page") or MAX_RESULTS_PER_PAGE)
+            total_avail = int(
+                primary_result.get("count")
+                or (primary_result.get("log") or {}).get("total_matches")
+                or 0
+            )
+            page1_count = len(primary_result.get("postings") or [])
+            if page1_count >= rpp and total_avail > len(new_postings):
+                for next_page in range(2, MAX_PAGES_PER_FETCH + 1):
+                    if executed_valid >= MAX_TOOL_CALLS_PER_NODE:
+                        break
+                    page_args = {**primary_query_args, "page": next_page}
+                    page_res = jobs_client.search(**page_args)
+                    executed_valid += 1
+                    _record_result(page_res, page_args)
+                    if page_res["status"] != "ok":
+                        break
+                    if len(page_res.get("postings") or []) < rpp or len(new_postings) >= total_avail:
+                        break
 
         return {"raw_postings": new_postings, "fetch_log": logs, "errors": errors, "assumptions": assumptions}
 
@@ -453,6 +504,18 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
         relevant_count = len(postings)
         retries_exhausted = relevant_count < MIN_RELEVANT and retry_count >= MAX_RETRIES
         cleaned = dedupe_and_clean_postings(raw_postings)
+        fetch_log = state.get("fetch_log") or []
+        total_matches = 0
+        ok_logs = [e for e in fetch_log if isinstance(e, dict) and e.get("status") == 200]
+        if ok_logs:
+            final_key = (ok_logs[-1].get("country"), ok_logs[-1].get("what"), ok_logs[-1].get("where"))
+            trailing_same = []
+            for entry in reversed(ok_logs):
+                if (entry.get("country"), entry.get("what"), entry.get("where")) == final_key:
+                    trailing_same.append(int(entry.get("total_matches") or entry.get("count") or 0))
+                else:
+                    break
+            total_matches = max(trailing_same) if trailing_same else 0
 
         stats = compute_all_stats(
             postings=postings,
@@ -462,6 +525,7 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
             retries_exhausted=retries_exhausted,
             n_raw=len(raw_postings),
             n_after_dedupe=len(cleaned["postings"]),
+            total_matches=total_matches,
         )
         limitations: list[str] = []
         assumptions: list[str] = []

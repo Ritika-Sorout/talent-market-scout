@@ -1,6 +1,8 @@
 from typing import Any, Literal
 from pydantic import BaseModel, Field
 
+from app.config import MAX_PAGE
+
 
 class HiringRequest(BaseModel):
     role: str | None = Field(default=None, description="Specific job role or title")
@@ -41,7 +43,7 @@ class SearchJobsArgs(BaseModel):
     what: str = Field(min_length=2, max_length=80, description="Job title search query")
     where: str | None = Field(default=None, max_length=80, description="City or region")
     country: CountryCode = Field(description="2-letter Adzuna country code")
-    page: int = Field(default=1, ge=1, le=5, description="1-indexed result page (1..5)")
+    page: int = Field(default=1, ge=1, le=MAX_PAGE, description=f"1-indexed result page (1..{MAX_PAGE})")
     results_per_page: int = Field(default=50, ge=1, le=50, description="Results per page (1..50)")
     max_days_old: int | None = Field(default=30, ge=1, le=90, description="Max age in days (1..90)")
 
@@ -135,6 +137,7 @@ class QA(BaseModel):
 
 class RunNotes(BaseModel):
     clarification: list[QA] = Field(default_factory=list)
+    total_matches: int = 0
     postings_retrieved: int = 0
     postings_after_dedupe: int = 0
     postings_relevant: int = 0

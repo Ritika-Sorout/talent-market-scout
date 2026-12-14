@@ -479,6 +479,7 @@ def compute_all_stats(
     retries_exhausted: bool,
     n_raw: int,
     n_after_dedupe: int,
+    total_matches: int | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     demand = compute_demand_stats(postings, now=now)
@@ -508,6 +509,7 @@ def compute_all_stats(
     evidence = collect_insight_evidence(postings, disclosed_ids)
     return {
         "counts": {
+            "total_matches": n_raw if total_matches is None else int(total_matches),
             "raw": n_raw,
             "after_dedupe": n_after_dedupe,
             "relevant": demand["n_relevant"],

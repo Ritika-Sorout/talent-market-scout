@@ -84,3 +84,47 @@ def test_five_disclosed_shows_band_and_excludes_predicted():
     assert band.n_disclosed == 5
     assert "IQR of 5 employer-disclosed salaries" in band.basis
     assert "2,550,000-2,550,000 INR per year" in md
+
+
+def test_total_matches_vs_sampled_vs_relevant_rendered():
+    postings = [
+        {
+            "id": f"p{i}",
+            "title": "Data Analyst",
+            "company": f"Co{i}",
+            "location": "Bangalore",
+            "description": "Python SQL",
+            "salary_min": None,
+            "salary_max": None,
+            "salary_is_predicted": False,
+            "created": "2026-12-10T00:00:00Z",
+        }
+        for i in range(120)
+    ]
+    batches = [{"batch_index": 0, "skills_by_id": {p["id"]: ["Python", "SQL"] for p in postings}}]
+    stats = compute_all_stats(
+        postings=postings,
+        batch_results=batches,
+        country="in",
+        retry_count=0,
+        retries_exhausted=False,
+        n_raw=125,
+        n_after_dedupe=122,
+        total_matches=180,
+    )
+    narrative = build_deterministic_narrative({"role": "Data Analyst", "location": "Bangalore"}, stats)
+    brief = assemble_market_brief(
+        narrative=narrative,
+        stats=stats,
+        clarification_qa=[],
+        retries=0,
+        cache_hits=0,
+        errors=[],
+        assumptions=[],
+        limitations=[],
+        prompt_versions={"write_brief": "v1"},
+    )
+    md = to_markdown(brief)
+    assert brief.run_notes.total_matches == 180
+    assert "180 total matches, 125 sampled, 120 relevant" in brief.summary
+    assert "180 total matches, 125 sampled, 120 relevant" in md
