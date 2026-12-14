@@ -31,7 +31,15 @@ def run_cli(raw_request: str, thread_id: str | None = None, out_prefix: str | No
         prefix = Path(out_prefix)
         prefix.parent.mkdir(parents=True, exist_ok=True)
         prefix.with_suffix(".json").write_text(json.dumps(result["brief"], indent=2))
-        prefix.with_suffix(".md").write_text(result["markdown"])
+        md_text = result["markdown"]
+        qa = result.get("clarification_qa") or []
+        if qa:
+            q_lines = ["## Clarification (before the brief)", "Questions asked by the agent:"]
+            q_lines += [f"{i}. {item['q']}" for i, item in enumerate(qa, 1)]
+            q_lines.append("Answers given:")
+            q_lines += [f"{i}. {item['a']}" for i, item in enumerate(qa, 1)]
+            md_text = "\n".join(q_lines) + "\n\n" + md_text
+        prefix.with_suffix(".md").write_text(md_text)
 
 
 if __name__ == "__main__":

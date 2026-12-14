@@ -38,12 +38,16 @@ class AdzunaClient:
         client: httpx.Client | None = None,
         cache_dir: str | Path | None = None,
         cache_ttl_s: float = ADZUNA_CACHE_TTL_S,
+        max_http_retries: int = 2,
+        sleep_fn: Any = None,
     ) -> None:
         self.app_id = app_id if app_id is not None else os.getenv("ADZUNA_APP_ID", "")
         self.app_key = app_key if app_key is not None else os.getenv("ADZUNA_APP_KEY", "")
         self._client = client
         self.cache_dir = Path(cache_dir) if cache_dir is not None else Path(ADZUNA_CACHE_DIR)
         self.cache_ttl_s = cache_ttl_s
+        self.max_http_retries = max_http_retries
+        self._sleep = sleep_fn or time.sleep
 
 
     def _cache_path(self, *, country, what, where, page, results_per_page, max_days_old) -> Path:
@@ -108,37 +112,57 @@ class AdzunaClient:
             params["max_days_old"] = max_days_old
 
         url = f"{self.BASE_URL}/{country}/search/{page}"
-        try:
-            if self._client is not None:
-                resp = self._client.get(url, params=params)
-            else:
-                with httpx.Client(timeout=REQUEST_TIMEOUT_S) as c:
-                    resp = c.get(url, params=params)
-            if resp.status_code != 200:
-                kind = "rate_limit" if resp.status_code == 429 else ("auth" if resp.status_code in (401, 403) else "http")
+        for attempt in range(self.max_http_retries + 1):
+            try:
+                if self._client is not None:
+                    resp = self._client.get(url, params=params)
+                else:
+                    with httpx.Client(timeout=REQUEST_TIMEOUT_S) as c:
+                        resp = c.get(url, params=params)
+                if resp.status_code == 429:
+                    if attempt < self.max_http_retries:
+                        ra = resp.headers.get("Retry-After")
+                        try:
+                            delay = min(max(float(ra), 0.0), 10.0) if ra is not None else float(2**attempt)
+                        except ValueError:
+                            delay = float(2**attempt)
+                        self._sleep(delay)
+                        continue
+                    return {
+                        "status": "error", "kind": "rate_limit", "http_status": 429,
+                        "postings": [], "log": {"country": country, "what": what, "where": where, "page": page, "status": 429, "count": 0},
+                    }
+                if resp.status_code >= 500 and attempt < self.max_http_retries:
+                    self._sleep(0.5 * (2**attempt))
+                    continue
+                if resp.status_code != 200:
+                    kind = "auth" if resp.status_code in (401, 403) else "http"
+                    return {
+                        "status": "error", "kind": kind, "http_status": resp.status_code,
+                        "postings": [], "log": {"country": country, "what": what, "where": where, "page": page, "status": resp.status_code, "count": 0},
+                    }
+                data = resp.json()
+                results = data.get("results")
+                if not isinstance(results, list):
+                    return {
+                        "status": "error", "kind": "malformed", "http_status": 200,
+                        "postings": [], "log": {"country": country, "what": what, "where": where, "page": page, "status": "malformed", "count": 0},
+                    }
+                self._write_cache(cache_path, data)
+                return self._result_from_data(data, country=country, what=what, where=where, page=page, cache_hit=False)
+            except httpx.TimeoutException as exc:
+                if attempt < self.max_http_retries:
+                    self._sleep(0.5 * (2**attempt))
+                    continue
                 return {
-                    "status": "error", "kind": kind, "http_status": resp.status_code,
-                    "postings": [], "log": {"country": country, "what": what, "where": where, "page": page, "status": resp.status_code, "count": 0},
+                    "status": "error", "kind": "timeout", "detail": str(exc),
+                    "postings": [], "log": {"country": country, "what": what, "where": where, "page": page, "status": "timeout", "count": 0},
                 }
-            data = resp.json()
-            results = data.get("results")
-            if not isinstance(results, list):
+            except (httpx.HTTPError, ValueError) as exc:
                 return {
-                    "status": "error", "kind": "malformed", "http_status": 200,
-                    "postings": [], "log": {"country": country, "what": what, "where": where, "page": page, "status": "malformed", "count": 0},
+                    "status": "error", "kind": "malformed", "detail": str(exc),
+                    "postings": [], "log": {"country": country, "what": what, "where": where, "page": page, "status": "error", "count": 0},
                 }
-            self._write_cache(cache_path, data)
-            return self._result_from_data(data, country=country, what=what, where=where, page=page, cache_hit=False)
-        except httpx.TimeoutException as exc:
-            return {
-                "status": "error", "kind": "timeout", "detail": str(exc),
-                "postings": [], "log": {"country": country, "what": what, "where": where, "page": page, "status": "timeout", "count": 0},
-            }
-        except (httpx.HTTPError, ValueError) as exc:
-            return {
-                "status": "error", "kind": "malformed", "detail": str(exc),
-                "postings": [], "log": {"country": country, "what": what, "where": where, "page": page, "status": "error", "count": 0},
-            }
 
 
 import json

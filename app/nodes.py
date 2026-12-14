@@ -236,6 +236,8 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
                 new_postings.extend(res["postings"])
             else:
                 errors.append(f"Adzuna error ({res.get('kind')}): {res.get('http_status', res.get('detail', ''))}")
+                if res.get("kind") in ("rate_limit", "auth"):
+                    break
 
         if executed_valid == 0:
             variants = plan.get("title_variants") or [(state.get("request") or {}).get("role") or state.get("raw_request", "")]

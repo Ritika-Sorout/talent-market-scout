@@ -129,6 +129,7 @@ SKILL_ALIASES: dict[str, str] = {
     "excel": "Excel",
     "sql": "SQL",
     "python": "Python",
+    "py": "Python",
     "aws": "AWS",
     "gcp": "GCP",
     "azure": "Azure",
