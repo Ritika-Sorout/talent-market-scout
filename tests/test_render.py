@@ -25,7 +25,7 @@ def _build_brief_for_disclosed(n_disclosed: int, n_total: int, *, n_predicted: i
                 "title": "Backend Software Engineer",
                 "company": f"Co{i}",
                 "location": "Bangalore",
-                "description": "Python SQL",
+                "description": "Seeking Backend Software Engineer experienced in Python, SQL, and cloud backend services.",
                 "salary_min": 2550000.0 if (is_disc or is_pred) else None,
                 "salary_max": 2550000.0 if (is_disc or is_pred) else None,
                 "salary_is_predicted": is_pred,
@@ -189,7 +189,7 @@ def test_derived_evidence_tags_reflect_actual_data():
 
     # n_disclosed == 0 -> compensation still has Computed, no drawer Observed when evidence is empty
     stats_no_pay = compute_all_stats(
-        postings=[{"id": "p1", "title": "Analyst", "company": "Co1", "description": "SQL", "salary_is_predicted": False, "created": "2026-12-10T00:00:00Z"}],
+        postings=[{"id": "p1", "title": "Analyst", "company": "Co1", "description": "Seeking Data Analyst skilled in SQL, Python, and cloud data reporting.", "salary_is_predicted": False, "created": "2026-12-10T00:00:00Z"}],
         batch_results=[{"batch_index": 0, "skills_by_id": {"p1": ["SQL"]}}],
         country="in",
         retry_count=0,
@@ -263,7 +263,7 @@ def test_digit_guard_and_brief_numbers_match_stats():
 
     brief_full, _ = _build_brief_for_disclosed(6, 12)
     postings = [
-        {"id": f"p{i}", "title": "Analyst", "company": f"Co{i}", "description": "SQL", "salary_min": 800000 + i * 50000, "salary_max": 900000 + i * 50000, "salary_is_predicted": False, "created": "2026-12-10T00:00:00Z"}
+        {"id": f"p{i}", "title": "Analyst", "company": f"Co{i}", "description": "Seeking Data Analyst skilled in SQL, Python, and analytical dashboards.", "salary_min": 800000 + i * 50000, "salary_max": 900000 + i * 50000, "salary_is_predicted": False, "created": "2026-12-10T00:00:00Z"}
         for i in range(6)
     ]
     stats = compute_all_stats(
@@ -309,3 +309,36 @@ def test_banned_trend_and_value_words_detected():
         hits = find_banned_interpretation_words(f"The market shows {w} across sectors.")
         assert w in hits
     assert find_banned_interpretation_words("Postings list Python and SQL across distinct employers.") == []
+
+
+def test_alias_table_and_avg_snippet_rendered_in_markdown():
+    long_desc = "Seeking Data Analyst proficient in PostgreSQL, Python, and SQL dashboards."
+    postings = [
+        {"id": f"p{i}", "title": "Analyst", "company": f"Co{i}", "description": long_desc, "salary_is_predicted": False, "created": "2026-12-10T00:00:00Z"}
+        for i in range(2)
+    ]
+    stats = compute_all_stats(
+        postings=postings,
+        batch_results=[{"batch_index": 0, "skills_by_id": {"p0": ["postgres", "py"], "p1": ["sql"]}}],
+        country="in",
+        retry_count=0,
+        retries_exhausted=False,
+        n_raw=2,
+        n_after_dedupe=2,
+        total_matches=2,
+    )
+    brief = assemble_market_brief(
+        narrative=build_deterministic_narrative({"role": "Data Analyst", "location": "Bangalore"}, stats),
+        stats=stats,
+        clarification_qa=[],
+        retries=0,
+        cache_hits=0,
+        errors=[],
+        assumptions=[],
+        limitations=[],
+        prompt_versions={"write_brief": "v3"},
+    )
+    md = to_markdown(brief)
+    assert f"Avg snippet length:** {len(long_desc)} chars" in md
+    assert "postgres -> PostgreSQL" in md
+    assert "Skill alias / normalisation table" in md

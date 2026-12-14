@@ -1,6 +1,6 @@
 import re
 from typing import Any
-from app.config import MIN_DISCLOSED
+from app.config import MIN_DISCLOSED, MIN_SKILL_DESC_CHARS
 from app.schemas import (
     BriefNarrative,
     DemandLevel,
@@ -113,8 +113,18 @@ def format_stats_facts(stats: dict[str, Any], request: dict[str, Any] | None = N
             f"(predicted values excluded)."
         )
 
-    n_ana = counts.get("analysed", 0)
-    skills_lead = f"Top skills mentioned in snippets across {n_ana} analysed {_plural(n_ana, 'posting')}: {skills_str}."
+    n_qual = skills.get("n_desc_qualified", counts.get("with_description", 0))
+    min_chars = skills.get("min_desc_chars", MIN_SKILL_DESC_CHARS)
+    avg_chars = skills.get("avg_snippet_chars", 0)
+    if n_qual > 0:
+        skills_lead = (
+            f"Top skills in {n_qual} {_plural(n_qual, 'posting')} with description >= {min_chars} chars "
+            f"(avg snippet length: {avg_chars} chars): {skills_str}."
+        )
+    else:
+        skills_lead = (
+            f"No postings met the >= {min_chars}-char description threshold (avg snippet length: {avg_chars} chars) for skill extraction."
+        )
 
     distinct_emp = demand.get("distinct_employers", 0)
     demand_level_lead = (
@@ -350,6 +360,11 @@ def assemble_market_brief(
             salary_band=salary_band,
             top_skills=top_skills,
             top_skill_stats=top_skill_stats,
+            avg_snippet_chars=int(skills.get("avg_snippet_chars", 0)),
+            min_skill_desc_chars=int(skills.get("min_desc_chars", MIN_SKILL_DESC_CHARS)),
+            n_skill_desc_qualified=int(skills.get("n_desc_qualified", counts.get("with_description", 0))),
+            skill_aliases_applied=dict(skills.get("aliases_applied") or {}),
+            skill_alias_table=list(skills.get("alias_table") or []),
         ),
         demand_level=DemandLevel(
             label=(stats.get("demand_level") or stats.get("outlook") or {}).get("label", "Low"),
@@ -408,6 +423,20 @@ def to_markdown(b: MarketBrief) -> str:
     else:
         out.append(f"- **Salary band:** No band recommended — {band.basis}")
     out.append(f"- **Lead the job description with:** {', '.join(r.top_skills) or 'n/a'}")
+    out.append(
+        f"- **Avg snippet length:** {r.avg_snippet_chars} chars (skill shares over {r.n_skill_desc_qualified} {_plural(r.n_skill_desc_qualified, 'posting')} with description >= {r.min_skill_desc_chars} chars)"
+    )
+    if r.skill_aliases_applied:
+        pairs = ", ".join(f"{k} -> {v}" for k, v in sorted(r.skill_aliases_applied.items()))
+        out.append(f"- **Normalised skill aliases applied:** {pairs}")
+    if r.skill_alias_table:
+        out.append("  <details><summary>Skill alias / normalisation table</summary>")
+        out.append("")
+        out.append("  | Raw variant | Canonical |")
+        out.append("  |---|---|")
+        for row in r.skill_alias_table[:15]:
+            out.append(f"  | {row['alias']} | {row['canonical']} |")
+        out.append("  </details>")
     if b.market_snapshot:
         ms = b.market_snapshot
         emp = ", ".join(f"{e['company']} ({e['count']})" for e in ms.top_employers) or "n/a"

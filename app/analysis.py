@@ -6,6 +6,7 @@ from app.config import (
     DEMAND_MODERATE_SCORE,
     MAX_AGE_DAYS,
     MIN_DISCLOSED,
+    MIN_SKILL_DESC_CHARS,
     OUTLOOK_FRESH_7D_THRESHOLD,
     OUTLOOK_MIN_SAMPLE_FOR_CONC,
     OUTLOOK_TOP1_CONC_MAX,
@@ -185,10 +186,15 @@ def make_batches(postings: list[dict[str, Any]], batch_size: int = BATCH_SIZE) -
     return [postings[i : i + size] for i in range(0, len(postings), size)]
 
 
-def merge_batch_skills(batch_results: list[dict[str, Any]]) -> dict[str, Any]:
+def merge_batch_skills(
+    batch_results: list[dict[str, Any]],
+    *,
+    eligible_ids: set[str] | None = None,
+) -> dict[str, Any]:
     """Deterministically merge per-posting skills across batches (order & batch-size invariant)."""
     ordered = sorted(batch_results, key=lambda b: int(b.get("batch_index", 0)))
     skills_by_posting: dict[str, set[str]] = {}
+    aliases_applied: dict[str, str] = {}
     failed_batches = 0
 
     for batch in ordered:
@@ -196,10 +202,15 @@ def merge_batch_skills(batch_results: list[dict[str, Any]]) -> dict[str, Any]:
             failed_batches += 1
         for pid, raw_skills in (batch.get("skills_by_id") or {}).items():
             key = str(pid)
+            if eligible_ids is not None and key not in eligible_ids:
+                continue
             bucket = skills_by_posting.setdefault(key, set())
             for s in raw_skills or []:
+                raw_clean = " ".join(str(s).strip().split())
                 canon = canonicalise_skill(s)
                 if canon:
+                    if raw_clean and raw_clean != canon:
+                        aliases_applied[raw_clean] = canon
                     bucket.add(canon)
 
     counter: Counter[str] = Counter()
@@ -208,21 +219,24 @@ def merge_batch_skills(batch_results: list[dict[str, Any]]) -> dict[str, Any]:
             counter[s] += 1
 
     n_analysed = len(skills_by_posting)
+    denom = len(eligible_ids) if eligible_ids is not None else n_analysed
     max_count = max(counter.values(), default=0)
     top_skills = [
         {
             "skill": skill,
             "count": count,
-            "share": (count / n_analysed) if n_analysed else 0.0,
-            "share_pct": round(count / n_analysed * 100, 1) if n_analysed else 0.0,
+            "share": (count / denom) if denom else 0.0,
+            "share_pct": round(count / denom * 100, 1) if denom else 0.0,
             "bar_width_pct": round(count / max_count * 100, 1) if max_count else 0.0,
         }
         for skill, count in sorted(counter.items(), key=lambda kv: (-kv[1], kv[0]))
     ]
     return {
         "n_analysed": n_analysed,
+        "n_desc_qualified": denom,
         "failed_batches": failed_batches,
         "total_batches": len(ordered),
+        "aliases_applied": dict(sorted(aliases_applied.items())),
         "top_skills": top_skills,
     }
 
@@ -427,8 +441,10 @@ def assign_confidence(
     else:
         comp = "Low"
 
-    if n_with_description >= 30:
-        skills = "Medium" if snippets_only else "High"
+    if snippets_only:
+        skills = "Low"
+    elif n_with_description >= 30:
+        skills = "High"
     elif n_with_description >= 10:
         skills = "Medium"
     else:
@@ -499,12 +515,23 @@ def compute_all_stats(
     n_raw: int,
     n_after_dedupe: int,
     total_matches: int | None = None,
+    min_desc_chars: int = MIN_SKILL_DESC_CHARS,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     demand = compute_demand_stats(postings, now=now)
     comp = compute_compensation_stats(postings, country=country)
-    skills = merge_batch_skills(batch_results)
-    n_with_desc = sum(1 for p in postings if str(p.get("description") or "").strip())
+    desc_lengths = [len(str(p.get("description") or "").strip()) for p in postings]
+    avg_snippet_chars = round(sum(desc_lengths) / len(desc_lengths)) if desc_lengths else 0
+    eligible_ids = {
+        str(p["id"])
+        for p in postings
+        if p.get("id") and len(str(p.get("description") or "").strip()) >= min_desc_chars
+    }
+    skills = merge_batch_skills(batch_results, eligible_ids=eligible_ids)
+    skills["min_desc_chars"] = min_desc_chars
+    skills["avg_snippet_chars"] = avg_snippet_chars
+    skills["alias_table"] = [{"alias": k, "canonical": v} for k, v in sorted(SKILL_ALIASES.items())]
+    n_with_desc = len(eligible_ids)
 
     confidence = assign_confidence(
         n_relevant=demand["n_relevant"],

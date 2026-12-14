@@ -52,7 +52,7 @@ class _LargeJobsStub:
                 "title": "Data Analyst",
                 "company": f"Co{i}",
                 "location": "Bangalore",
-                "description": "Requires SQL and Postgres experience.",
+                "description": "Requires strong SQL and Postgres database engineering experience across cloud systems.",
                 "salary_min": 800000 + (i % 10) * 50000,
                 "salary_max": 1000000 + (i % 10) * 50000,
                 "salary_is_predicted": False,

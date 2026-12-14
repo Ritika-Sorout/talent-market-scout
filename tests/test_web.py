@@ -52,7 +52,7 @@ class _JobsStub:
                 "title": kw["what"],
                 "company": f"Co{i}",
                 "location": "Austin",
-                "description": "Python SQL remote",
+                "description": "Seeking Software Engineer experienced in Python, SQL, and remote cloud systems.",
                 "salary_min": 110000 if i < 4 else (150000 if i >= 12 else 130000),
                 "salary_max": 110000 if i < 4 else (150000 if i >= 12 else 130000),
                 "salary_is_predicted": False,
@@ -144,6 +144,8 @@ def test_web_sse_two_pauses_memory_and_brief():
     assert "ins.interpretation_line" in html
     assert "ins.drawer_tag" in html
     assert "b.demand_level" in html
+    assert "avg_snippet_chars" in html
+    assert "skill_alias_table" in html
 
     mem = client.get("/api/memory").json()
     assert mem["preferences"]["default_country"] == "us"

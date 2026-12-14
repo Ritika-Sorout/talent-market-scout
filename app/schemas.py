@@ -1,7 +1,7 @@
 from typing import Any, Literal
 from pydantic import BaseModel, Field
 
-from app.config import MAX_PAGE
+from app.config import MAX_PAGE, MIN_SKILL_DESC_CHARS
 
 
 class HiringRequest(BaseModel):
@@ -137,6 +137,11 @@ class Recommendations(BaseModel):
     salary_band: SalaryBand
     top_skills: list[str] = Field(default_factory=list, max_length=8)
     top_skill_stats: list[dict[str, Any]] = Field(default_factory=list, max_length=8)
+    avg_snippet_chars: int = 0
+    min_skill_desc_chars: int = MIN_SKILL_DESC_CHARS
+    n_skill_desc_qualified: int = 0
+    skill_aliases_applied: dict[str, str] = Field(default_factory=dict)
+    skill_alias_table: list[dict[str, str]] = Field(default_factory=list)
 
 
 class DemandLevel(BaseModel):

@@ -288,6 +288,14 @@
           }).join("")
         : `<div class="muted">No skills extracted from snippets.</div>`;
 
+      const aliasApplied = b.recommendations.skill_aliases_applied || {};
+      const aliasTable = b.recommendations.skill_alias_table || [];
+      const aliasRows = aliasTable.slice(0, 15).map((r) => `<tr><td style="padding:2px 8px;">${esc(r.alias)}</td><td style="padding:2px 8px;">${esc(r.canonical)}</td></tr>`).join("");
+      const aliasDrawer = aliasTable.length
+        ? `<details><summary>Skill alias / normalisation table (${Object.keys(aliasApplied).length} applied)</summary><table><thead><tr><th align="left">Raw</th><th align="left">Canonical</th></tr></thead><tbody>${aliasRows}</tbody></table></details>`
+        : "";
+      const snippetMeta = `<div class="muted" style="margin-bottom:8px;">Avg snippet length: ${b.recommendations.avg_snippet_chars ?? 0} chars (${b.recommendations.n_skill_desc_qualified ?? 0} ${plural(b.recommendations.n_skill_desc_qualified ?? 0, "posting")} &ge; ${b.recommendations.min_skill_desc_chars ?? 50} chars)</div>`;
+
       const ms = b.market_snapshot;
       const empHtml = ms && ms.top_employers && ms.top_employers.length
         ? ms.top_employers.map((e) => `<span class="chip">${esc(e.company)} (${e.count})</span>`).join(" ")
@@ -311,7 +319,7 @@
           <h2>Recommendations</h2>
           <div style="margin-bottom:10px;"><strong>Suggested title:</strong> ${esc(b.recommendations.job_title)}</div>
           <div style="margin-bottom:14px;">${salHtml}</div>
-          <h2>Lead Skills</h2>${skillsHtml}
+          <h2>Lead Skills</h2>${snippetMeta}${skillsHtml}${aliasDrawer}
         </div>
         <div class="card">
           <h2>Top Employers &amp; Run Notes</h2>

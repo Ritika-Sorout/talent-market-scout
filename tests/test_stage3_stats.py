@@ -88,7 +88,7 @@ def test_confidence_thresholds_and_denominators():
     assert c30 == {"demand": "High", "compensation": "High", "skills": "High", "outlook": "High"}
 
     c_snip = assign_confidence(n_relevant=30, n_disclosed=20, has_iqr=True, n_with_description=30, retry_count=0, retries_exhausted=True, snippets_only=True)
-    assert c_snip["skills"] == "Medium"
+    assert c_snip["skills"] == "Low"
     assert c_snip["demand"] == "Medium"
     assert c_snip["outlook"] == "Low"
 

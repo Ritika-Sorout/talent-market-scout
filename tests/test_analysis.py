@@ -91,3 +91,39 @@ def test_outlook_demand_rubric_boundaries_and_zero_guard():
     label, score, _signals = choose_demand_level(n_relevant=100, share_7d=0.9, top1_employer_share=0.1)
     assert score == 3
     assert label == "High"
+
+
+def test_skill_shares_over_desc_threshold_avg_snippet_and_low_cap():
+    from app.analysis import assign_confidence, compute_all_stats
+
+    long_desc = "Seeking Data Analyst proficient in SQL, PostgreSQL, and Python reporting."  # 72 chars >= 50
+    short_desc = "Short snippet"  # 13 chars < 50
+    postings = [
+        {"id": "p1", "title": "Analyst", "company": "Co1", "description": long_desc, "salary_is_predicted": False, "created": "2026-12-10T00:00:00Z"},
+        {"id": "p2", "title": "Analyst", "company": "Co2", "description": long_desc, "salary_is_predicted": False, "created": "2026-12-10T00:00:00Z"},
+        {"id": "p3", "title": "Analyst", "company": "Co3", "description": short_desc, "salary_is_predicted": False, "created": "2026-12-10T00:00:00Z"},
+    ]
+    batches = [
+        {
+            "batch_index": 0,
+            "skills_by_id": {
+                "p1": ["sql", "postgres"],
+                "p2": ["py"],
+                "p3": ["Excel"],  # excluded because p3 description < 50 chars
+            },
+        }
+    ]
+    stats = compute_all_stats(
+        postings=postings, batch_results=batches, country="in",
+        retry_count=0, retries_exhausted=False, n_raw=3, n_after_dedupe=3, total_matches=3,
+    )
+    sk = stats["skills"]
+    assert sk["n_desc_qualified"] == 2
+    assert sk["avg_snippet_chars"] == round((len(long_desc) * 2 + len(short_desc)) / 3)
+    by_name = {s["skill"]: s for s in sk["top_skills"]}
+    assert "Excel" not in by_name  # short description posting excluded
+    assert by_name["SQL"]["share_pct"] == 50.0  # 1 of 2 qualified postings (not 1 of 3)
+    assert by_name["PostgreSQL"]["share_pct"] == 50.0
+    assert sk["aliases_applied"] == {"postgres": "PostgreSQL", "py": "Python", "sql": "SQL"}
+    assert stats["confidence"]["skills"] == "Low"
+    assert assign_confidence(n_relevant=100, n_disclosed=50, has_iqr=True, n_with_description=100, retry_count=0, retries_exhausted=False, snippets_only=True)["skills"] == "Low"
