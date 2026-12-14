@@ -1,14 +1,18 @@
 {
-  "summary": "82 total matches, 150 sampled, 134 relevant for Software Engineer in Austin, Texas across 71 distinct employers (23 of 134 postings, 17.2% disclose pay). The talent market for Software Engineer roles in Austin, Texas shows strong overall activity with steady employer engagement. Compensation figures reflect robust baseline benchmarks across the region.",
+  "summary": "962 total matches, 150 sampled, 129 relevant for Software Engineer in Austin, Texas across 74 distinct employers (27 of 129 postings, 20.9% disclose pay). The talent market features numerous relevant software engineering listings spread across distinct employers in Austin, Texas. Compensation metrics incorporate employer-disclosed salary data while snippet descriptions reflect visible skill mentions.",
   "insights": [
     {
       "id": "demand",
       "dimension": "demand",
-      "statement": "Found 134 relevant postings from 71 employers; 62 of 134 dated postings (46.3%) appeared in the past 7 days. Demand is supported by a diverse set of employers and rapid listing updates, though overall volume reflects online postings rather than total talent supply.",
+      "statement": "Found 129 relevant postings from 74 employers; 66 of 129 dated postings (51.2%) appeared in the past 7 days. Posting volume represents employer demand for software engineering roles rather than total talent supply, with a notable share posted in the past week across multiple distinct organizations.",
+      "computed_line": "Found 129 relevant postings from 74 employers; 66 of 129 dated postings (51.2%) appeared in the past 7 days.",
+      "computed_tag": "Computed",
+      "interpretation_line": "Posting volume represents employer demand for software engineering roles rather than total talent supply, with a notable share posted in the past week across multiple distinct organizations.",
+      "interpretation_tag": "Interpreted",
+      "drawer_tag": "Observed",
       "confidence": "High",
-      "n_postings": 134,
+      "n_postings": 129,
       "evidence_tags": [
-        "Observed",
         "Computed",
         "Interpreted"
       ],
@@ -48,11 +52,15 @@
     {
       "id": "compensation",
       "dimension": "compensation",
-      "statement": "23 of 134 postings (17.2%) disclose annual USD salary (median 169,050, IQR 138,346-181,500). Salary data shows competitive baseline benchmarks, noting that disclosed pay bands represent a subset of listings while predicted figures are excluded from direct disclosure stats.",
+      "statement": "27 of 129 postings (20.9%) disclose annual salary (median 169,050 USD, IQR 138,346-181,500). Salary data is available for a subset of listings where employers explicitly disclosed pay figures, while predicted reference salary figures remain excluded from the disclosed compensation statistics.",
+      "computed_line": "27 of 129 postings (20.9%) disclose annual salary (median 169,050 USD, IQR 138,346-181,500).",
+      "computed_tag": "Computed",
+      "interpretation_line": "Salary data is available for a subset of listings where employers explicitly disclosed pay figures, while predicted reference salary figures remain excluded from the disclosed compensation statistics.",
+      "interpretation_tag": "Interpreted",
+      "drawer_tag": "Observed",
       "confidence": "High",
-      "n_postings": 23,
+      "n_postings": 27,
       "evidence_tags": [
-        "Observed",
         "Computed",
         "Interpreted"
       ],
@@ -92,11 +100,15 @@
     {
       "id": "skills",
       "dimension": "skills",
-      "statement": "Top skills mentioned in snippets across 134 analysed postings: Java, .NET, AI, C#, C++. Top technical proficiencies highlight prevalent core languages and frameworks, with the understanding that skill mentions are bounded by snippet visibility.",
-      "confidence": "Medium",
-      "n_postings": 134,
+      "statement": "Top skills in 129 postings with description >= 50 chars (avg snippet length: 500 chars): Java, C++, .NET, API, C. Skill frequencies are derived solely from snippet-visible text within job descriptions, capturing specific technologies mentioned in the analyzed postings.",
+      "computed_line": "Top skills in 129 postings with description >= 50 chars (avg snippet length: 500 chars): Java, C++, .NET, API, C.",
+      "computed_tag": "Computed",
+      "interpretation_line": "Skill frequencies are derived solely from snippet-visible text within job descriptions, capturing specific technologies mentioned in the analyzed postings.",
+      "interpretation_tag": "Interpreted",
+      "drawer_tag": "Observed",
+      "confidence": "Low",
+      "n_postings": 129,
       "evidence_tags": [
-        "Observed",
         "Computed",
         "Interpreted"
       ],
@@ -141,123 +153,257 @@
       "high": 181500.0,
       "currency": "USD",
       "period": "annual",
-      "basis": "IQR of 23 employer-disclosed salaries",
+      "basis": "IQR of 27 employer-disclosed salaries",
       "has_band": true,
+      "is_indicative": false,
       "p25": 138345.75,
       "p75": 181500.0,
       "median": 169050.0,
-      "n_disclosed": 23,
+      "n_disclosed": 27,
       "bar_pct": {
-        "iqr_left": 26.3,
-        "iqr_width": 8.3,
-        "med_left": 32.2
+        "iqr_left": 6.9,
+        "iqr_width": 10.5,
+        "med_left": 14.4
       }
     },
     "top_skills": [
       "Java",
-      ".NET",
-      "AI",
-      "C#",
       "C++",
-      "Google Cloud",
+      ".NET",
+      "API",
+      "C",
       "Lucene",
-      "Python"
+      "Python",
+      "Ruby"
     ],
     "top_skill_stats": [
       {
         "skill": "Java",
-        "count": 10,
-        "share_pct": 7.5,
+        "count": 5,
+        "share_pct": 3.9,
         "bar_width_pct": 100.0
       },
       {
-        "skill": ".NET",
-        "count": 7,
-        "share_pct": 5.2,
-        "bar_width_pct": 70.0
+        "skill": "C++",
+        "count": 4,
+        "share_pct": 3.1,
+        "bar_width_pct": 80.0
       },
       {
-        "skill": "AI",
-        "count": 6,
-        "share_pct": 4.5,
+        "skill": ".NET",
+        "count": 3,
+        "share_pct": 2.3,
         "bar_width_pct": 60.0
       },
       {
-        "skill": "C#",
-        "count": 3,
-        "share_pct": 2.2,
-        "bar_width_pct": 30.0
+        "skill": "API",
+        "count": 2,
+        "share_pct": 1.6,
+        "bar_width_pct": 40.0
       },
       {
-        "skill": "C++",
-        "count": 3,
-        "share_pct": 2.2,
-        "bar_width_pct": 30.0
-      },
-      {
-        "skill": "Google Cloud",
-        "count": 3,
-        "share_pct": 2.2,
-        "bar_width_pct": 30.0
+        "skill": "C",
+        "count": 2,
+        "share_pct": 1.6,
+        "bar_width_pct": 40.0
       },
       {
         "skill": "Lucene",
         "count": 2,
-        "share_pct": 1.5,
-        "bar_width_pct": 20.0
+        "share_pct": 1.6,
+        "bar_width_pct": 40.0
       },
       {
         "skill": "Python",
         "count": 2,
-        "share_pct": 1.5,
-        "bar_width_pct": 20.0
+        "share_pct": 1.6,
+        "bar_width_pct": 40.0
+      },
+      {
+        "skill": "Ruby",
+        "count": 2,
+        "share_pct": 1.6,
+        "bar_width_pct": 40.0
+      }
+    ],
+    "avg_snippet_chars": 500,
+    "min_skill_desc_chars": 50,
+    "n_skill_desc_qualified": 129,
+    "skill_aliases_applied": {
+      "GraphQL": "Graphql",
+      "macOS": "Macos"
+    },
+    "skill_alias_table": [
+      {
+        "alias": "aws",
+        "canonical": "AWS"
+      },
+      {
+        "alias": "azure",
+        "canonical": "Azure"
+      },
+      {
+        "alias": "dbt",
+        "canonical": "dbt"
+      },
+      {
+        "alias": "docker",
+        "canonical": "Docker"
+      },
+      {
+        "alias": "excel",
+        "canonical": "Excel"
+      },
+      {
+        "alias": "gcp",
+        "canonical": "GCP"
+      },
+      {
+        "alias": "git",
+        "canonical": "Git"
+      },
+      {
+        "alias": "javascript",
+        "canonical": "JavaScript"
+      },
+      {
+        "alias": "js",
+        "canonical": "JavaScript"
+      },
+      {
+        "alias": "k8s",
+        "canonical": "Kubernetes"
+      },
+      {
+        "alias": "kubernetes",
+        "canonical": "Kubernetes"
+      },
+      {
+        "alias": "microsoft excel",
+        "canonical": "Excel"
+      },
+      {
+        "alias": "ms excel",
+        "canonical": "Excel"
+      },
+      {
+        "alias": "postgres",
+        "canonical": "PostgreSQL"
+      },
+      {
+        "alias": "postgresql",
+        "canonical": "PostgreSQL"
+      },
+      {
+        "alias": "power bi",
+        "canonical": "Power BI"
+      },
+      {
+        "alias": "powerbi",
+        "canonical": "Power BI"
+      },
+      {
+        "alias": "psql",
+        "canonical": "PostgreSQL"
+      },
+      {
+        "alias": "py",
+        "canonical": "Python"
+      },
+      {
+        "alias": "python",
+        "canonical": "Python"
+      },
+      {
+        "alias": "pytorch",
+        "canonical": "PyTorch"
+      },
+      {
+        "alias": "r",
+        "canonical": "R"
+      },
+      {
+        "alias": "scikit-learn",
+        "canonical": "Scikit-learn"
+      },
+      {
+        "alias": "sklearn",
+        "canonical": "Scikit-learn"
+      },
+      {
+        "alias": "snowflake",
+        "canonical": "Snowflake"
+      },
+      {
+        "alias": "spark",
+        "canonical": "Spark"
+      },
+      {
+        "alias": "sql",
+        "canonical": "SQL"
+      },
+      {
+        "alias": "tableau",
+        "canonical": "Tableau"
+      },
+      {
+        "alias": "tensorflow",
+        "canonical": "TensorFlow"
+      },
+      {
+        "alias": "ts",
+        "canonical": "TypeScript"
+      },
+      {
+        "alias": "typescript",
+        "canonical": "TypeScript"
       }
     ]
   },
-  "hiring_outlook": {
-    "label": "Competitive",
-    "reason": "Demand rubric rated 'Competitive' across 134 relevant postings. Market conditions remain competitive due to strong recent listing momentum and a healthy distribution of hiring employers. Competitive means multiple employers are actively hiring for this role. Based on posting volume only; does not measure candidate supply."
+  "demand_level": {
+    "label": "High",
+    "reason": "129 relevant postings across 74 distinct employers (66 of 129 dated postings (51.2%) appeared in the past 7 days). High demand is indicated by substantial posting volume, a significant past-week listing share, and broad employer distribution. Based on posting volume only; does not measure candidate supply."
   },
   "market_snapshot": {
     "top_employers": [
       {
         "company": "Oracle Corporation",
-        "count": 15
+        "count": 16
       },
       {
         "company": "Elastic",
         "count": 12
       },
       {
-        "company": "Charles Schwab",
-        "count": 8
-      },
-      {
-        "company": "Capital One",
-        "count": 6
-      },
-      {
-        "company": "Accenture",
+        "company": "Amazon",
         "count": 5
+      },
+      {
+        "company": "Charles Schwab",
+        "count": 4
+      },
+      {
+        "company": "Emerson",
+        "count": 4
       }
     ],
     "recency_histogram": {
-      "within_7d": 62,
-      "days_8_to_30": 72,
+      "within_7d": 66,
+      "days_8_to_30": 63,
       "over_30d": 0,
       "unknown": 0
     },
     "remote_mix": {
-      "remote": 21,
-      "hybrid": 6,
-      "onsite": 11,
-      "unspecified": 96
+      "remote": 13,
+      "hybrid": 5,
+      "onsite": 8,
+      "unspecified": 103
     },
     "seniority_mix": {
       "entry_junior": 5,
-      "mid": 6,
-      "senior_lead": 65,
-      "unspecified": 58
+      "mid": 4,
+      "senior_lead": 68,
+      "unspecified": 52
     }
   },
   "run_notes": {
@@ -267,27 +413,177 @@
         "answer": "Software Engineer"
       },
       {
-        "question": "What specific city or region in Texas are you targeting?",
+        "question": "Which city or specific region in Texas would you like to target?",
         "answer": "Austin, Texas"
       }
     ],
-    "total_matches": 82,
+    "total_matches": 962,
     "postings_retrieved": 150,
-    "postings_after_dedupe": 139,
-    "postings_relevant": 134,
-    "postings_analysed": 134,
+    "postings_after_dedupe": 142,
+    "postings_relevant": 129,
+    "postings_analysed": 129,
+    "excluded_count": 21,
+    "excluded_postings": [
+      {
+        "id": "5969760563",
+        "title": "Embedded Software Engineer",
+        "company": "Rise Technical Recruitment",
+        "reason": "duplicate id",
+        "redirect_url": "https://www.adzuna.com/details/5969760563?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "5991316867",
+        "title": "Software Engineer",
+        "company": "Coinbase",
+        "reason": "duplicate (company, title, location)",
+        "redirect_url": "https://www.adzuna.com/details/5991316867?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "5999249390",
+        "title": "Software Engineer - SDET",
+        "company": "Visa",
+        "reason": "duplicate (company, title, location)",
+        "redirect_url": "https://www.adzuna.com/details/5999249390?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "6000949844",
+        "title": "Software Developer 2",
+        "company": "Oracle",
+        "reason": "duplicate (company, title, location)",
+        "redirect_url": "https://www.adzuna.com/details/6000949844?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "6001338468",
+        "title": "Software Developer 2",
+        "company": "Oracle",
+        "reason": "duplicate (company, title, location)",
+        "redirect_url": "https://www.adzuna.com/details/6001338468?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "5999928531",
+        "title": "Software Developer 2",
+        "company": "Oracle",
+        "reason": "duplicate (company, title, location)",
+        "redirect_url": "https://www.adzuna.com/details/5999928531?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "5999928559",
+        "title": "Software Developer 2",
+        "company": "Oracle",
+        "reason": "duplicate (company, title, location)",
+        "redirect_url": "https://www.adzuna.com/details/5999928559?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "5981934474",
+        "title": "Software Developer (Data Ingestion) Authmind",
+        "company": "IBM",
+        "reason": "duplicate (company, title, location)",
+        "redirect_url": "https://www.adzuna.com/details/5981934474?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "5986462885",
+        "title": "Software Engineer Manager",
+        "company": "CBRE",
+        "reason": "relevance filter (not relevant or unsure)",
+        "redirect_url": "https://www.adzuna.com/details/5986462885?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "5991231302",
+        "title": "Software Engineering Manager",
+        "company": "Vectra",
+        "reason": "relevance filter (not relevant or unsure)",
+        "redirect_url": "https://www.adzuna.com/details/5991231302?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "5989784350",
+        "title": "Software Engineer Analyst",
+        "company": "CBRE",
+        "reason": "relevance filter (not relevant or unsure)",
+        "redirect_url": "https://www.adzuna.com/details/5989784350?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "5989792211",
+        "title": "Manager Software Engineering",
+        "company": "DXC Technology",
+        "reason": "relevance filter (not relevant or unsure)",
+        "redirect_url": "https://www.adzuna.com/details/5989792211?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "5999915980",
+        "title": "Director, Software Engineering",
+        "company": "Evolent",
+        "reason": "relevance filter (not relevant or unsure)",
+        "redirect_url": "https://www.adzuna.com/details/5999915980?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "5998107538",
+        "title": "Dir Software Engineering",
+        "company": "The Hertz Corporation",
+        "reason": "relevance filter (not relevant or unsure)",
+        "redirect_url": "https://www.adzuna.com/details/5998107538?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "5992552089",
+        "title": "Software Engineer Manager",
+        "company": "Deloitte",
+        "reason": "relevance filter (not relevant or unsure)",
+        "redirect_url": "https://www.adzuna.com/details/5992552089?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "6002289403",
+        "title": "Manager, Software Engineering",
+        "company": "Jeppesen ForeFlight Careers",
+        "reason": "relevance filter (not relevant or unsure)",
+        "redirect_url": "https://www.adzuna.com/details/6002289403?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "5996986727",
+        "title": "Manager, Software Engineering",
+        "company": "Q2 Software",
+        "reason": "relevance filter (not relevant or unsure)",
+        "redirect_url": "https://www.adzuna.com/details/5996986727?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "5978625867",
+        "title": "Leader, Software Engineering",
+        "company": "Cisco",
+        "reason": "relevance filter (not relevant or unsure)",
+        "redirect_url": "https://www.adzuna.com/details/5978625867?utm_medium=api&utm_source=e4833947"
+      },
+      {
+        "id": "5994772061",
+        "title": "Senior Manager, Software Development & Engineering Lead (PL)",
+        "company": "Charles Schwab",
+        "reason": "relevance filter (not relevant or unsure)",
+        "redirect_url": "https://www.adzuna.com/land/ad/5994772061?se=cr96KIv38RGVV7zgD0ZspQ&utm_medium=api&utm_source=e4833947&v=FEB919BC98D53E9F342069E52F05619A2C4757D7"
+      },
+      {
+        "id": "5978996928",
+        "title": "SDET- Software Developer Engineer Test - Mid-Level",
+        "company": "Judge Group, Inc.",
+        "reason": "relevance filter (not relevant or unsure)",
+        "redirect_url": "https://www.adzuna.com/land/ad/5978996928?se=cr96KIv38RGVV7zgD0ZspQ&utm_medium=api&utm_source=e4833947&v=0CACCF685E3C3DAEDCA8AC0F1ED1638FC249CB21"
+      },
+      {
+        "id": "5977334779",
+        "title": "Senior Manager, Software Development",
+        "company": "Oracle",
+        "reason": "relevance filter (not relevant or unsure)",
+        "redirect_url": "https://www.adzuna.com/details/5977334779?utm_medium=api&utm_source=e4833947"
+      }
+    ],
     "retries": 0,
-    "cache_hits": 3,
+    "cache_hits": 2,
     "errors": [],
     "assumptions": [
-      "Updated role from Engineer to Software Engineer based on user clarification",
-      "Updated location from Texas to Austin, Texas based on user clarification",
-      "Treated 5 'unsure' postings conservatively as not relevant.",
-      "Excluded 111 Adzuna-predicted salaries from disclosed pay stats.",
-      "Adzuna-estimated salary reference (not disclosed): 111 postings, median 146,641 USD."
+      "Updated role to Software Engineer based on user clarification.",
+      "Updated location to Austin, Texas based on user clarification.",
+      "Excluded 102 Adzuna-predicted salaries from disclosed pay stats.",
+      "Adzuna-estimated salary reference (not disclosed): 102 postings, median 142,231 USD."
     ],
     "limitations": [
-      "Adzuna descriptions are often snippets; skill counts reflect snippet-visible skills only."
+      "Adzuna descriptions are often snippets; skill counts reflect snippet-visible skills only.",
+      "Employer-disclosed pay covers a self-selected subset of listings and carries selection bias."
     ],
     "prompt_versions": {
       "intake": "v1",
@@ -297,52 +593,63 @@
       "fetch_tool": "v2",
       "relevance": "v1",
       "skills_batch": "v1",
-      "write_brief": "v2"
+      "write_brief": "v3"
     },
     "node_metrics": [
       {
         "node": "intake",
-        "duration_ms": 688.71
+        "duration_ms": 1025.6,
+        "llm_calls": 1
       },
       {
         "node": "assess_clarity",
-        "duration_ms": 921.71
+        "duration_ms": 817.57,
+        "llm_calls": 1
       },
       {
         "node": "merge_answers",
-        "duration_ms": 1224.0
+        "duration_ms": 800.64,
+        "llm_calls": 1
       },
       {
         "node": "plan_search",
-        "duration_ms": 925.25
+        "duration_ms": 972.7,
+        "llm_calls": 1
       },
       {
         "node": "fetch_postings",
-        "duration_ms": 710.91
+        "duration_ms": 2962.81,
+        "llm_calls": 1
       },
       {
         "node": "dedupe_and_validate",
-        "duration_ms": 15057.02
+        "duration_ms": 56507.13,
+        "llm_calls": 4
       },
       {
         "node": "analyse_batch",
-        "duration_ms": 3746.23
+        "duration_ms": 4255.59,
+        "llm_calls": 1
       },
       {
         "node": "analyse_batch",
-        "duration_ms": 4813.78
+        "duration_ms": 3230.86,
+        "llm_calls": 1
       },
       {
         "node": "analyse_batch",
-        "duration_ms": 22107.78
+        "duration_ms": 2514.58,
+        "llm_calls": 1
       },
       {
         "node": "compute_stats",
-        "duration_ms": 7.87
+        "duration_ms": 11.12,
+        "llm_calls": 0
       },
       {
         "node": "write_brief",
-        "est_tokens": 2931
+        "est_tokens": 4482,
+        "llm_calls": 1
       }
     ]
   }
