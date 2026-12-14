@@ -171,12 +171,19 @@ def test_zero_posting_outlook_reason_and_supply_caveat():
 
 
 def test_derived_evidence_tags_reflect_actual_data():
-    brief_full, _ = _build_brief_for_disclosed(6, 12)
+    brief_full, md_full = _build_brief_for_disclosed(6, 12)
     # _build_brief_for_disclosed uses deterministic fallback (used_llm=False)
     for ins in brief_full.insights:
-        assert ins.evidence_tags == ["Observed", "Computed"]
+        assert ins.evidence_tags == ["Computed"]
+        assert ins.computed_tag == "Computed"
+        assert ins.interpretation_line is None
+        assert ins.interpretation_tag is None
+        assert ins.drawer_tag == "Observed"
+        assert "Observed" not in ins.evidence_tags
+    assert "[Observed]</summary>" in md_full
+    assert "[Interpreted]" not in md_full
 
-    # n_disclosed == 0 -> compensation omits Observed
+    # n_disclosed == 0 -> compensation still has Computed, no drawer Observed when evidence is empty
     stats_no_pay = compute_all_stats(
         postings=[{"id": "p1", "title": "Analyst", "company": "Co1", "description": "SQL", "salary_is_predicted": False, "created": "2026-12-10T00:00:00Z"}],
         batch_results=[{"batch_index": 0, "skills_by_id": {"p1": ["SQL"]}}],
@@ -210,11 +217,21 @@ def test_derived_evidence_tags_reflect_actual_data():
         used_llm=True,
     )
     by_id = {i.id: i for i in brief_no_pay.insights}
-    assert by_id["demand"].evidence_tags == ["Observed", "Computed", "Interpreted"]
+    assert by_id["demand"].evidence_tags == ["Computed", "Interpreted"]
+    assert by_id["demand"].computed_line.startswith("Found 1 relevant posting")
+    assert by_id["demand"].computed_tag == "Computed"
+    assert by_id["demand"].interpretation_line == "Active demand is present."
+    assert by_id["demand"].interpretation_tag == "Interpreted"
+    assert by_id["demand"].drawer_tag == "Observed"
     assert by_id["compensation"].evidence_tags == ["Computed", "Interpreted"]
-    assert by_id["skills"].evidence_tags == ["Observed", "Computed", "Interpreted"]
+    assert by_id["compensation"].drawer_tag is None
+    assert by_id["skills"].evidence_tags == ["Computed", "Interpreted"]
+    md_no_pay = to_markdown(brief_no_pay)
+    assert "[Computed] Found 1 relevant posting" in md_no_pay
+    assert "  - [Interpreted] Active demand is present." in md_no_pay
+    assert "[Observed]</summary>" in md_no_pay
 
-    # Zero postings -> no Observed or Computed tags anywhere
+    # Zero postings -> no Computed/Interpreted/Observed tags anywhere
     stats_zero = compute_all_stats(
         postings=[], batch_results=[], country="us", retry_count=2, retries_exhausted=True, n_raw=0, n_after_dedupe=0, total_matches=0
     )
@@ -232,6 +249,8 @@ def test_derived_evidence_tags_reflect_actual_data():
     )
     for ins in brief_zero.insights:
         assert ins.evidence_tags == []
+        assert ins.computed_tag is None
+        assert ins.drawer_tag is None
 
 
 def test_digit_guard_and_brief_numbers_match_stats():

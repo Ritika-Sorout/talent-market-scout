@@ -264,11 +264,16 @@
           const link = e.redirect_url ? `<a href="${esc(e.redirect_url)}" target="_blank" rel="noreferrer">${esc(e.title)}</a>` : esc(e.title);
           return `<li>${link}${e.company ? " — " + esc(e.company) : ""}</li>`;
         }).join("");
-        const drawer = evList ? `<details><summary>Evidence (${ins.evidence.length} sample ${plural(ins.evidence.length, "posting")})</summary><ul>${evList}</ul></details>` : "";
-        const tagHtml = (ins.evidence_tags || []).map((t) => `<span class="chip">${esc(t)}</span>`).join("");
+        const obsChip = ins.drawer_tag ? ` <span class="chip">${esc(ins.drawer_tag)}</span>` : ` <span class="chip">Observed</span>`;
+        const drawer = evList ? `<details><summary>Evidence (${ins.evidence.length} sample ${plural(ins.evidence.length, "posting")})${obsChip}</summary><ul>${evList}</ul></details>` : "";
+        const compText = ins.computed_line || ins.statement;
+        const compChip = ins.computed_tag ? `<span class="chip">${esc(ins.computed_tag)}</span> ` : "";
+        const interpHtml = ins.interpretation_line
+          ? `<div style="margin-top:4px;">${ins.interpretation_tag ? `<span class="chip">${esc(ins.interpretation_tag)}</span> ` : ""}${esc(ins.interpretation_line)}</div>`
+          : "";
         return `<div style="padding:10px 0; border-bottom:1px solid var(--line);">
-          <div class="row"><span class="chip ${esc(ins.confidence)}">${esc(ins.confidence)}</span>${tagHtml}<span class="muted">${ins.n_postings} ${plural(ins.n_postings, "posting")}</span></div>
-          <div style="margin-top:4px;">${esc(ins.statement)}</div>${drawer}</div>`;
+          <div class="row"><span class="chip ${esc(ins.confidence)}">${esc(ins.confidence)}</span><span class="muted">${ins.n_postings} ${plural(ins.n_postings, "posting")}</span></div>
+          <div style="margin-top:4px;">${compChip}${esc(compText)}</div>${interpHtml}${drawer}</div>`;
       }).join("");
 
       const skillStats = (b.recommendations.top_skill_stats && b.recommendations.top_skill_stats.length)

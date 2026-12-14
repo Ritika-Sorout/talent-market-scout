@@ -24,25 +24,18 @@ def find_digits_in_prose(text: str) -> list[str]:
 
 
 def derive_evidence_tags(insight_id: str, stats: dict[str, Any], *, used_llm: bool) -> list[str]:
-    """Derive Observed / Computed / Interpreted tags strictly from data actually present."""
+    """Derive top-level Computed / Interpreted tags (Observed lives on evidence drawers)."""
     counts = stats.get("counts") or {}
     comp = stats.get("compensation") or {}
-    skills = stats.get("skills") or {}
     tags: list[str] = []
 
     if insight_id == "demand":
-        if counts.get("raw", 0) > 0:
-            tags.append("Observed")
         if counts.get("after_dedupe", 0) > 0 or counts.get("relevant", 0) > 0:
             tags.append("Computed")
     elif insight_id == "compensation":
-        if comp.get("n_disclosed", 0) > 0:
-            tags.append("Observed")
         if counts.get("relevant", 0) > 0 or comp.get("n_disclosed", 0) > 0 or comp.get("n_predicted_excluded", 0) > 0:
             tags.append("Computed")
     elif insight_id == "skills":
-        if counts.get("with_description", 0) > 0 and len(skills.get("top_skills") or []) > 0:
-            tags.append("Observed")
         if counts.get("analysed", 0) > 0:
             tags.append("Computed")
 
@@ -266,46 +259,40 @@ def assemble_market_brief(
     def _ev_items(key: str) -> list[EvidenceItem]:
         return [EvidenceItem.model_validate(x) for x in (ev_map.get(key) or [])]
 
-    def _inject_statement(key: str, lead: str) -> str:
-        qual = _clean_prose_text(text_by_id.get(key, "")).strip()
-        if used_llm and qual:
-            return f"{lead} {qual}".strip()
-        return qual or lead
-
     if used_llm:
         qual_sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", _clean_prose_text(narrative.summary).strip()) if s.strip()]
         summary_text = " ".join([facts["summary_lead"], *qual_sents[:2]]).strip()
     else:
         summary_text = _clean_prose_text(narrative.summary)
 
+    def _build_insight(ins_id: str, dim: str, lead: str, conf_val: str, n_post: int) -> Insight:
+        ev_items = _ev_items(ins_id)
+        tags = derive_evidence_tags(ins_id, stats, used_llm=used_llm)
+        computed_tag = "Computed" if "Computed" in tags else None
+        computed_line = lead if used_llm else (_clean_prose_text(text_by_id.get(ins_id, "")).strip() or lead)
+        interp_line = (_clean_prose_text(text_by_id.get(ins_id, "")).strip() if used_llm else None) or None
+        interp_tag = "Interpreted" if (used_llm and interp_line) else None
+        combined = f"{computed_line} {interp_line}".strip() if interp_line else computed_line
+        drawer_tag = "Observed" if ev_items else None
+        return Insight(
+            id=ins_id,
+            dimension=dim,
+            statement=combined,
+            computed_line=computed_line,
+            computed_tag=computed_tag,
+            interpretation_line=interp_line,
+            interpretation_tag=interp_tag,
+            drawer_tag=drawer_tag,
+            confidence=conf_val,
+            n_postings=n_post,
+            evidence_tags=tags,
+            evidence=ev_items,
+        )
+
     insights = [
-        Insight(
-            id="demand",
-            dimension="demand",
-            statement=_inject_statement("demand", facts["demand_lead"]),
-            confidence=conf["demand"],
-            n_postings=counts["relevant"],
-            evidence_tags=derive_evidence_tags("demand", stats, used_llm=used_llm),
-            evidence=_ev_items("demand"),
-        ),
-        Insight(
-            id="compensation",
-            dimension="compensation",
-            statement=_inject_statement("compensation", facts["compensation_lead"]),
-            confidence=conf["compensation"],
-            n_postings=comp["n_disclosed"],
-            evidence_tags=derive_evidence_tags("compensation", stats, used_llm=used_llm),
-            evidence=_ev_items("compensation"),
-        ),
-        Insight(
-            id="skills",
-            dimension="skills",
-            statement=_inject_statement("skills", facts["skills_lead"]),
-            confidence=conf["skills"],
-            n_postings=counts["with_description"],
-            evidence_tags=derive_evidence_tags("skills", stats, used_llm=used_llm),
-            evidence=_ev_items("skills"),
-        ),
+        _build_insight("demand", "demand", facts["demand_lead"], conf["demand"], counts["relevant"]),
+        _build_insight("compensation", "compensation", facts["compensation_lead"], conf["compensation"], comp["n_disclosed"]),
+        _build_insight("skills", "skills", facts["skills_lead"], conf["skills"], counts["with_description"]),
     ]
 
     n_disc = comp["n_disclosed"]
@@ -389,10 +376,15 @@ def to_json(brief: MarketBrief) -> str:
 def to_markdown(b: MarketBrief) -> str:
     out = ["# Talent Market Brief", "", "## Summary", b.summary, "", "## Insights"]
     for i in b.insights:
-        tags = f" [{' · '.join(i.evidence_tags)}]" if i.evidence_tags else ""
-        out.append(f"- **[{i.confidence}]**{tags} {i.statement} _(based on {i.n_postings} {_plural(i.n_postings, 'posting')})_")
+        comp_line = i.computed_line or i.statement
+        comp_tag = f"[{i.computed_tag}] " if i.computed_tag else ""
+        out.append(f"- **[{i.confidence}]** {comp_tag}{comp_line} _(based on {i.n_postings} {_plural(i.n_postings, 'posting')})_")
+        if i.interpretation_line:
+            interp_tag = f"[{i.interpretation_tag}] " if i.interpretation_tag else ""
+            out.append(f"  - {interp_tag}{i.interpretation_line}")
         if i.evidence:
-            out.append(f"  <details><summary>Evidence ({len(i.evidence)} sample {_plural(len(i.evidence), 'posting')})</summary>")
+            obs_tag = f" [{i.drawer_tag}]" if i.drawer_tag else " [Observed]"
+            out.append(f"  <details><summary>Evidence ({len(i.evidence)} sample {_plural(len(i.evidence), 'posting')}){obs_tag}</summary>")
             for ev in i.evidence:
                 co = f" — {ev.company}" if ev.company else ""
                 link = f" ([link]({ev.redirect_url}))" if ev.redirect_url else ""

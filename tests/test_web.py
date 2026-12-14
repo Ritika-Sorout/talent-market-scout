@@ -140,6 +140,9 @@ def test_web_sse_two_pauses_memory_and_brief():
     assert "bar_width_pct" in html
     assert "band.has_band" in html
     assert "left:15%; width:70%;" not in html
+    assert "ins.computed_line" in html
+    assert "ins.interpretation_line" in html
+    assert "ins.drawer_tag" in html
 
     mem = client.get("/api/memory").json()
     assert mem["preferences"]["default_country"] == "us"

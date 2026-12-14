@@ -106,6 +106,11 @@ class Insight(BaseModel):
     id: str
     dimension: Literal["demand", "compensation", "skills"]
     statement: str
+    computed_line: str = ""
+    computed_tag: Literal["Computed"] | None = None
+    interpretation_line: str | None = None
+    interpretation_tag: Literal["Interpreted"] | None = None
+    drawer_tag: Literal["Observed"] | None = None
     confidence: Confidence
     n_postings: int = Field(ge=0)
     evidence_tags: list[EvidenceTag] = Field(default_factory=list)
