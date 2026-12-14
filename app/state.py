@@ -5,6 +5,8 @@ from typing import Annotated, Any, TypedDict
 class AgentState(TypedDict, total=False):
     # --- input & understanding (overwrite) ---
     raw_request: str
+    user_id: str
+    use_memory: bool
     request: dict[str, Any]
     clarity: dict[str, Any]
     clarification_rounds: int

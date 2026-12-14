@@ -50,6 +50,7 @@ from app.schemas import (
     SearchPlan,
 )
 from app.state import AgentState
+from app.memory import load_preferences, save_preferences
 from app.tools import make_search_jobs_tool, validate_search_args
 
 _SENIORITY_RE = re.compile(r"\b(senior|sr\.?|junior|jr\.?|lead|principal|staff|intern|entry[- ]level)\b", re.I)
@@ -131,7 +132,7 @@ def _judge_relevance(
     return verdicts, assumptions, errors
 
 
-def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str, Callable[[Any], dict[str, Any]]]:
+def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any = None) -> dict[str, Callable[[Any], dict[str, Any]]]:
     search_tool = make_search_jobs_tool(jobs_client)
 
     def intake(state: AgentState) -> dict[str, Any]:
@@ -143,7 +144,17 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
             if data.get("country"):
                 c = data["country"].strip().lower()
                 data["country"] = c if c in ALLOWED_COUNTRIES else None
-            return {"request": data}
+            assumptions: list[str] = []
+            if store is not None and state.get("use_memory", True):
+                prefs = load_preferences(store, state.get("user_id", "default"))
+                if not data.get("country") and prefs.get("default_country") in ALLOWED_COUNTRIES:
+                    data["country"] = prefs["default_country"]
+                    if not data.get("currency") and prefs.get("default_currency"):
+                        data["currency"] = prefs["default_currency"]
+                    assumptions.append(
+                        f"Applied saved user preferences from LangGraph Store (country={data['country']}, currency={data.get('currency')})."
+                    )
+            return {"request": data, "assumptions": assumptions}
         except (ValidationError, Exception) as exc:
             return {"request": HiringRequest(role=raw).model_dump(), "errors": [f"intake fallback: {exc}"]}
 
@@ -529,6 +540,17 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
 
     def render_outputs(state: AgentState) -> dict[str, Any]:
         brief = MarketBrief.model_validate(state["brief"])
+        if store is not None and state.get("use_memory", True):
+            req = state.get("request") or {}
+            c = req.get("country")
+            if c in ALLOWED_COUNTRIES:
+                save_preferences(
+                    store,
+                    state.get("user_id", "default"),
+                    default_country=c,
+                    default_currency=COUNTRY_CURRENCY.get(c),
+                    salary_period="annual",
+                )
         return {"markdown": to_markdown(brief)}
 
     def _timed(name: str, fn: Callable[[Any], dict[str, Any]]) -> Callable[[Any], dict[str, Any]]:

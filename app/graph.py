@@ -60,9 +60,10 @@ def build_graph(
     jobs_client: Any = None,
     checkpointer: Any = None,
     enable_plan_approval: bool = True,
+    store: Any = None,
 ):
     client = jobs_client if jobs_client is not None else AdzunaClient()
-    nodes = make_nodes(llm_factory, client)
+    nodes = make_nodes(llm_factory, client, store=store)
 
     graph = StateGraph(AgentState)
     for name, fn in nodes.items():
@@ -110,4 +111,4 @@ def build_graph(
     graph.add_edge("write_brief", "render_outputs")
     graph.add_edge("render_outputs", END)
 
-    return graph.compile(checkpointer=checkpointer if checkpointer is not None else MemorySaver())
+    return graph.compile(checkpointer=checkpointer if checkpointer is not None else MemorySaver(), store=store)
