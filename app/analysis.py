@@ -272,35 +272,61 @@ def compute_compensation_stats(postings: list[dict[str, Any]], country: str | No
     hourly_floor = HOURLY_FLOOR_BY_CURRENCY.get(currency, 1000.0)
 
     disclosed_values: list[float] = []
+    predicted_values: list[float] = []
+    disclosed_posting_ids: set[str] = set()
     n_predicted_excluded = 0
     n_hourly_excluded = 0
+    n_hourly_normalised = 0
+    n_monthly_normalised = 0
     n_mixed_currency_excluded = 0
     n_missing = 0
 
     for p in postings:
-        if str(p.get("salary_is_predicted", False)).strip().lower() in ("1", "true"):
-            n_predicted_excluded += 1
-            continue
-
         p_curr = p.get("currency")
-        if p_curr and str(p_curr).strip().upper() != currency:
+        if p_curr and currency and str(p_curr).strip().upper() != currency:
             n_mixed_currency_excluded += 1
             continue
 
         smin = p.get("salary_min")
         smax = p.get("salary_max")
         nums = [float(x) for x in (smin, smax) if isinstance(x, (int, float)) and float(x) > 0]
+
+        if str(p.get("salary_is_predicted", False)).strip().lower() in ("1", "true"):
+            n_predicted_excluded += 1
+            if nums:
+                pv = sum(nums) / len(nums)
+                if pv >= hourly_floor:
+                    predicted_values.append(pv)
+            continue
+
         if not nums:
             n_missing += 1
             continue
         val = sum(nums) / len(nums)
 
-        contract = str(p.get("contract_type") or p.get("contract_time") or "").lower()
-        if "hourly" in contract or val < hourly_floor:
+        period_hint = " ".join(
+            str(p.get(k) or "") for k in ("salary_period", "contract_type", "contract_time", "title", "description")
+        ).lower()
+        explicit_hourly = (str(p.get("salary_period") or "").lower() == "hourly") or any(
+            tok in period_hint for tok in ("/hr", "per hour", "hourly rate")
+        )
+        explicit_monthly = (str(p.get("salary_period") or "").lower() == "monthly") or any(
+            tok in period_hint for tok in ("/month", "per month", "monthly", " pcm")
+        )
+
+        if explicit_hourly and val < hourly_floor * 5:
+            val = val * 2080.0
+            n_hourly_normalised += 1
+        elif explicit_monthly and val < hourly_floor * 20:
+            val = val * 12.0
+            n_monthly_normalised += 1
+        elif "hourly" in str(p.get("contract_type") or p.get("contract_time") or "").lower() or val < hourly_floor:
             n_hourly_excluded += 1
             continue
 
         disclosed_values.append(val)
+        if p.get("id"):
+            disclosed_posting_ids.add(str(p["id"]))
 
     disclosed_values.sort()
     n_disc = len(disclosed_values)
@@ -321,9 +347,14 @@ def compute_compensation_stats(postings: list[dict[str, Any]], country: str | No
         "n_disclosed": n_disc,
         "disclosure_share": round(n_disc / n_rel, 3) if n_rel else 0.0,
         "n_predicted_excluded": n_predicted_excluded,
+        "predicted_reference_count": len(predicted_values),
+        "predicted_reference_median": round(statistics.median(predicted_values), 2) if predicted_values else None,
         "n_hourly_excluded": n_hourly_excluded,
+        "n_hourly_normalised": n_hourly_normalised,
+        "n_monthly_normalised": n_monthly_normalised,
         "n_mixed_currency_excluded": n_mixed_currency_excluded,
         "n_missing": n_missing,
+        "disclosed_ids": sorted(disclosed_posting_ids),
         "min": s_min,
         "max": s_max,
         "median": median,
@@ -445,6 +476,9 @@ def compute_all_stats(
         iqr=comp["iqr"],
         top_skills=skills["top_skills"],
     )
+    snapshot = compute_market_snapshot(postings, demand)
+    disclosed_ids = set(comp.pop("disclosed_ids", []))
+    evidence = collect_insight_evidence(postings, disclosed_ids)
     return {
         "counts": {
             "raw": n_raw,
@@ -462,4 +496,80 @@ def compute_all_stats(
             "score": outlook_score,
             "signals": outlook_signals,
         },
+        "market_snapshot": snapshot,
+        "evidence": evidence,
     }
+
+
+import re as _re
+
+_REMOTE_RE = _re.compile(r"\b(remote|work from home|wfh|telecommute)\b", _re.I)
+_HYBRID_RE = _re.compile(r"\b(hybrid)\b", _re.I)
+_ONSITE_RE = _re.compile(r"\b(on[- ]?site|in[- ]?office)\b", _re.I)
+_ENTRY_RE = _re.compile(r"\b(intern|junior|jr\.?|entry[- ]level|graduate|fresher|associate)\b", _re.I)
+_SENIOR_RE = _re.compile(r"\b(senior|sr\.?|lead|principal|staff|architect|head|director|manager)\b", _re.I)
+_MID_RE = _re.compile(r"\b(mid[- ]level|intermediate|ii|iii)\b", _re.I)
+
+
+def compute_market_snapshot(
+    postings: list[dict[str, Any]],
+    demand: dict[str, Any],
+) -> dict[str, Any]:
+    n_7 = int(demand.get("n_within_7d", 0))
+    n_30 = int(demand.get("n_within_30d", 0))
+    n_known = int(demand.get("n_known_dates", 0))
+    n_unk = int(demand.get("n_unknown_dates", 0))
+    recency_hist = {
+        "within_7d": n_7,
+        "days_8_to_30": max(0, n_30 - n_7),
+        "over_30d": max(0, n_known - n_30),
+        "unknown": n_unk,
+    }
+    remote_mix = {"remote": 0, "hybrid": 0, "onsite": 0, "unspecified": 0}
+    seniority_mix = {"entry_junior": 0, "mid": 0, "senior_lead": 0, "unspecified": 0}
+    for p in postings:
+        blob = f"{p.get('title', '')} {p.get('description', '')} {p.get('contract_type', '')}"
+        if _HYBRID_RE.search(blob):
+            remote_mix["hybrid"] += 1
+        elif _REMOTE_RE.search(blob):
+            remote_mix["remote"] += 1
+        elif _ONSITE_RE.search(blob):
+            remote_mix["onsite"] += 1
+        else:
+            remote_mix["unspecified"] += 1
+
+        title = str(p.get("title") or "")
+        if _SENIOR_RE.search(title):
+            seniority_mix["senior_lead"] += 1
+        elif _ENTRY_RE.search(title):
+            seniority_mix["entry_junior"] += 1
+        elif _MID_RE.search(title):
+            seniority_mix["mid"] += 1
+        else:
+            seniority_mix["unspecified"] += 1
+
+    return {
+        "top_employers": (demand.get("top_employers") or [])[:5],
+        "recency_histogram": recency_hist,
+        "remote_mix": remote_mix,
+        "seniority_mix": seniority_mix,
+    }
+
+
+def collect_insight_evidence(
+    postings: list[dict[str, Any]],
+    disclosed_ids: set[str],
+    limit: int = 5,
+) -> dict[str, list[dict[str, Any]]]:
+    def _ev(p: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": str(p.get("id") or ""),
+            "title": str(p.get("title") or ""),
+            "company": str(p.get("company") or ""),
+            "redirect_url": p.get("redirect_url"),
+        }
+
+    demand_ev = [_ev(p) for p in postings[:limit]]
+    comp_ev = [_ev(p) for p in postings if str(p.get("id") or "") in disclosed_ids][:limit]
+    skills_ev = [_ev(p) for p in postings if str(p.get("description") or "").strip()][:limit]
+    return {"demand": demand_ev, "compensation": comp_ev, "skills": skills_ev}

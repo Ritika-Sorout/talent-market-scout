@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 
@@ -79,12 +79,27 @@ class BatchSkillsOutput(BaseModel):
     items: list[PostingSkills] = Field(default_factory=list)
 
 
+class EvidenceItem(BaseModel):
+    id: str
+    title: str
+    company: str = ""
+    redirect_url: str | None = None
+
+
+class MarketSnapshot(BaseModel):
+    top_employers: list[dict[str, Any]] = Field(default_factory=list)
+    recency_histogram: dict[str, int] = Field(default_factory=dict)
+    remote_mix: dict[str, int] = Field(default_factory=dict)
+    seniority_mix: dict[str, int] = Field(default_factory=dict)
+
+
 class Insight(BaseModel):
     id: str
     dimension: Literal["demand", "compensation", "skills"]
     statement: str
     confidence: Confidence
     n_postings: int = Field(ge=0)
+    evidence: list[EvidenceItem] = Field(default_factory=list)
 
 
 class SalaryBand(BaseModel):
@@ -134,6 +149,7 @@ class MarketBrief(BaseModel):
     insights: list[Insight] = Field(min_length=1)
     recommendations: Recommendations
     hiring_outlook: HiringOutlook
+    market_snapshot: MarketSnapshot | None = None
     run_notes: RunNotes
 
     @field_validator("summary")

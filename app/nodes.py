@@ -392,8 +392,14 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
         comp = stats["compensation"]
         if comp["n_predicted_excluded"]:
             assumptions.append(f"Excluded {comp['n_predicted_excluded']} Adzuna-predicted salaries from disclosed pay stats.")
+        if comp.get("n_hourly_normalised"):
+            assumptions.append(f"Normalised {comp['n_hourly_normalised']} explicit hourly salaries to annual (x2080).")
+        if comp.get("n_monthly_normalised"):
+            assumptions.append(f"Normalised {comp['n_monthly_normalised']} explicit monthly salaries to annual (x12).")
         if comp["n_hourly_excluded"]:
-            assumptions.append(f"Excluded {comp['n_hourly_excluded']} hourly/sub-annual salaries to keep period annual.")
+            assumptions.append(f"Excluded {comp['n_hourly_excluded']} ambiguous sub-annual salaries to keep period annual.")
+        if comp.get("predicted_reference_count"):
+            assumptions.append(f"Adzuna-estimated salary reference (not disclosed): {comp['predicted_reference_count']} postings, median {comp['predicted_reference_median']:,.0f} {comp['currency']}.")
         if comp["n_mixed_currency_excluded"]:
             assumptions.append(f"Excluded {comp['n_mixed_currency_excluded']} non-{comp['currency']} postings to preserve single currency.")
         return {"stats": stats, "limitations": limitations, "assumptions": assumptions}

@@ -2,9 +2,11 @@ import re
 from typing import Any
 from app.schemas import (
     BriefNarrative,
+    EvidenceItem,
     HiringOutlook,
     Insight,
     MarketBrief,
+    MarketSnapshot,
     QA,
     Recommendations,
     RunNotes,
@@ -124,6 +126,9 @@ def assemble_market_brief(
     conf = stats["confidence"]
     skills = stats["skills"]
     text_by_id = {t.id: t.statement for t in narrative.insight_texts}
+    ev_map = stats.get("evidence") or {}
+    def _ev_items(key: str) -> list[EvidenceItem]:
+        return [EvidenceItem.model_validate(x) for x in (ev_map.get(key) or [])]
 
     insights = [
         Insight(
@@ -132,6 +137,7 @@ def assemble_market_brief(
             statement=text_by_id.get("demand", ""),
             confidence=conf["demand"],
             n_postings=counts["relevant"],
+            evidence=_ev_items("demand"),
         ),
         Insight(
             id="compensation",
@@ -139,6 +145,7 @@ def assemble_market_brief(
             statement=text_by_id.get("compensation", ""),
             confidence=conf["compensation"],
             n_postings=comp["n_disclosed"],
+            evidence=_ev_items("compensation"),
         ),
         Insight(
             id="skills",
@@ -146,6 +153,7 @@ def assemble_market_brief(
             statement=text_by_id.get("skills", ""),
             confidence=conf["skills"],
             n_postings=counts["with_description"],
+            evidence=_ev_items("skills"),
         ),
     ]
 
@@ -177,6 +185,7 @@ def assemble_market_brief(
             label=stats["outlook"]["label"],
             reason=narrative.outlook_reason,
         ),
+        market_snapshot=MarketSnapshot.model_validate(stats["market_snapshot"]) if stats.get("market_snapshot") else None,
         run_notes=RunNotes(
             clarification=[QA(question=x["q"], answer=x["a"]) for x in clarification_qa],
             postings_retrieved=counts["raw"],
@@ -201,6 +210,13 @@ def to_markdown(b: MarketBrief) -> str:
     out = ["# Talent Market Brief", "", "## Summary", b.summary, "", "## Insights"]
     for i in b.insights:
         out.append(f"- **[{i.confidence}]** {i.statement} _(based on {i.n_postings} postings)_")
+        if i.evidence:
+            out.append(f"  <details><summary>Evidence ({len(i.evidence)} sample postings)</summary>")
+            for ev in i.evidence:
+                co = f" — {ev.company}" if ev.company else ""
+                link = f" ([link]({ev.redirect_url}))" if ev.redirect_url else ""
+                out.append(f"  - {ev.title}{co}{link}")
+            out.append("  </details>")
     r = b.recommendations
     band = r.salary_band
     out += ["", "## Recommendations", f"- **Suggested job title:** {r.job_title}"]
@@ -209,6 +225,20 @@ def to_markdown(b: MarketBrief) -> str:
     else:
         out.append(f"- **Salary band:** insufficient disclosed pay data ({band.basis})")
     out.append(f"- **Lead the job description with:** {', '.join(r.top_skills) or 'n/a'}")
+    if b.market_snapshot:
+        ms = b.market_snapshot
+        emp = ", ".join(f"{e['company']} ({e['count']})" for e in ms.top_employers) or "n/a"
+        rh = ms.recency_histogram
+        rm = ms.remote_mix
+        sm = ms.seniority_mix
+        out += [
+            "",
+            "## Market snapshot",
+            f"- **Top employers:** {emp}",
+            f"- **Recency:** <=7d: {rh.get('within_7d', 0)}, 8-30d: {rh.get('days_8_to_30', 0)}, >30d: {rh.get('over_30d', 0)}, unknown: {rh.get('unknown', 0)}",
+            f"- **Work mode:** remote {rm.get('remote', 0)}, hybrid {rm.get('hybrid', 0)}, onsite {rm.get('onsite', 0)}, unspecified {rm.get('unspecified', 0)}",
+            f"- **Seniority:** entry/jr {sm.get('entry_junior', 0)}, mid {sm.get('mid', 0)}, senior/lead {sm.get('senior_lead', 0)}, unspecified {sm.get('unspecified', 0)}",
+        ]
     out += ["", "## Hiring outlook", f"**{b.hiring_outlook.label}** - {b.hiring_outlook.reason}", "", "## Run notes"]
     n = b.run_notes
     out.append(
