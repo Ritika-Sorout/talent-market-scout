@@ -614,6 +614,7 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
             limitations.append(f"{failed_b} of {total_b} skill-analysis batches failed and were excluded.")
         if relevant_count > 0:
             limitations.append("Adzuna descriptions are often snippets; skill counts reflect snippet-visible skills only.")
+            limitations.append("Employer-disclosed pay covers a self-selected subset of listings and carries selection bias.")
         elif not req.get("unmapped_market") and not retries_exhausted:
             limitations.append("No relevant postings remained to benchmark demand, pay, or skills.")
         comp = stats["compensation"]
@@ -626,7 +627,12 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
         if comp["n_hourly_excluded"]:
             assumptions.append(f"Excluded {comp['n_hourly_excluded']} ambiguous sub-annual salaries to keep period annual.")
         if comp.get("predicted_reference_count"):
-            assumptions.append(f"Adzuna-estimated salary reference (not disclosed): {comp['predicted_reference_count']} postings, median {comp['predicted_reference_median']:,.0f} {comp['currency']}.")
+            ref_med = (
+                f"{round(comp['predicted_reference_median'] / 100_000.0, 1):g} LPA"
+                if comp.get("currency") == "INR" and comp.get("predicted_reference_median") is not None
+                else f"{comp['predicted_reference_median']:,.0f} {comp['currency']}"
+            )
+            assumptions.append(f"Adzuna-estimated salary reference (not disclosed): {comp['predicted_reference_count']} postings, median {ref_med}.")
         if comp["n_mixed_currency_excluded"]:
             assumptions.append(f"Excluded {comp['n_mixed_currency_excluded']} non-{comp['currency']} postings to preserve single currency.")
         return {"stats": stats, "limitations": limitations, "assumptions": assumptions}

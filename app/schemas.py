@@ -125,6 +125,7 @@ class SalaryBand(BaseModel):
     period: Literal["annual"] | None = None
     basis: str
     has_band: bool = False
+    is_indicative: bool = False
     p25: float | None = None
     p75: float | None = None
     median: float | None = None

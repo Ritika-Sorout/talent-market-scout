@@ -1,6 +1,6 @@
 import re
 from typing import Any
-from app.config import MIN_DISCLOSED, MIN_SKILL_DESC_CHARS
+from app.config import MIN_DISCLOSED, MIN_SKILL_DESC_CHARS, MIN_SOLID_DISCLOSED
 from app.schemas import (
     BriefNarrative,
     DemandLevel,
@@ -97,15 +97,22 @@ def format_stats_facts(stats: dict[str, Any], request: dict[str, Any] | None = N
     )
 
     curr = comp.get("currency") or "local currency"
+    is_ind = 0 < n_disc < MIN_SOLID_DISCLOSED
+    ind_note = " (indicative, n < 10)" if is_ind else ""
     if comp.get("median") is not None and comp.get("has_band"):
+        if curr == "INR":
+            band_str = f"median {_fmt_salary(comp['median'], curr)}, IQR {_fmt_lpa_num(comp['p25'])}-{_fmt_lpa_num(comp['p75'])} LPA"
+        else:
+            band_str = f"median {comp['median']:,.0f} {curr}, IQR {comp['p25']:,.0f}-{comp['p75']:,.0f}"
         compensation_lead = (
-            f"{n_disc} of {n_rel} {_plural(n_rel, 'posting')} ({_fmt_pct(n_disc, n_rel)}) disclose annual "
-            f"{curr} salary (median {comp['median']:,.0f}, IQR {comp['p25']:,.0f}-{comp['p75']:,.0f})."
+            f"{n_disc} of {n_rel} {_plural(n_rel, 'posting')} ({_fmt_pct(n_disc, n_rel)}) disclose annual salary "
+            f"({band_str}){ind_note}."
         )
     elif comp.get("median") is not None:
+        med_str = _fmt_salary(comp["median"], curr) if curr == "INR" else f"{comp['median']:,.0f} {curr}"
         compensation_lead = (
             f"Insufficient disclosure ({n_disc} of {n_rel} {_plural(n_rel, 'posting')}, {_fmt_pct(n_disc, n_rel)}) to recommend a salary band; "
-            f"predicted salaries are excluded and the limited disclosed median is {comp['median']:,.0f} {curr}."
+            f"predicted salaries are excluded and the limited disclosed median is {med_str}{ind_note}."
         )
     else:
         compensation_lead = (
@@ -191,6 +198,18 @@ def _fmt_pct(num: int | float, den: int | float | None = None) -> str:
     rounded = round(pct, 1)
     text = f"{rounded:.1f}".rstrip("0").rstrip(".")
     return f"{text}%"
+
+
+def _fmt_lpa_num(val: float) -> str:
+    lpa = round(float(val) / 100_000.0, 1)
+    return f"{lpa:.1f}".rstrip("0").rstrip(".")
+
+
+def _fmt_salary(val: float, currency: str | None) -> str:
+    """Format INR values consistently as LPA (1 decimal stripped) and other currencies as annual integers."""
+    if currency == "INR":
+        return f"{_fmt_lpa_num(val)} LPA"
+    return f"{float(val):,.0f}"
 
 
 def _clean_prose_text(text: str) -> str:
@@ -319,10 +338,13 @@ def assemble_market_brief(
     n_disc = comp["n_disclosed"]
     n_rel = counts["relevant"]
     has_band = n_disc >= MIN_DISCLOSED and comp.get("q1") is not None and comp.get("q3") is not None
+    is_indicative = 0 < n_disc < MIN_SOLID_DISCLOSED
     if has_band:
         low = comp["q1"]
         high = comp["q3"]
         basis = f"IQR of {n_disc} employer-disclosed {'salary' if n_disc == 1 else 'salaries'}"
+        if is_indicative:
+            basis = f"indicative (n < 10) — {basis}"
     else:
         low = None
         high = None
@@ -335,6 +357,7 @@ def assemble_market_brief(
         period=comp["period"],
         basis=basis,
         has_band=has_band,
+        is_indicative=is_indicative,
         p25=comp.get("p25"),
         p75=comp.get("p75"),
         median=comp.get("median"),
@@ -419,7 +442,11 @@ def to_markdown(b: MarketBrief) -> str:
     band = r.salary_band
     out += ["", "## Recommendations", f"- **Suggested job title:** {r.job_title}"]
     if band.low is not None and band.high is not None:
-        out.append(f"- **Salary band:** {band.low:,.0f}-{band.high:,.0f} {band.currency} per year ({band.basis})")
+        ind_prefix = "indicative " if band.is_indicative else ""
+        if band.currency == "INR":
+            out.append(f"- **Salary band:** {ind_prefix}{_fmt_lpa_num(band.low)}-{_fmt_lpa_num(band.high)} LPA ({band.basis})")
+        else:
+            out.append(f"- **Salary band:** {ind_prefix}{band.low:,.0f}-{band.high:,.0f} {band.currency} per year ({band.basis})")
     else:
         out.append(f"- **Salary band:** No band recommended — {band.basis}")
     out.append(f"- **Lead the job description with:** {', '.join(r.top_skills) or 'n/a'}")

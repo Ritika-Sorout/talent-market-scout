@@ -7,6 +7,7 @@ from app.config import (
     MAX_AGE_DAYS,
     MIN_DISCLOSED,
     MIN_SKILL_DESC_CHARS,
+    MIN_SOLID_DISCLOSED,
     OUTLOOK_FRESH_7D_THRESHOLD,
     OUTLOOK_MIN_SAMPLE_FOR_CONC,
     OUTLOOK_TOP1_CONC_MAX,
@@ -370,6 +371,7 @@ def compute_compensation_stats(postings: list[dict[str, Any]], country: str | No
         iqr = q3 - q1
 
     has_band = n_disc >= MIN_DISCLOSED
+    is_indicative = 0 < n_disc < MIN_SOLID_DISCLOSED
     p25 = q1
     p75 = q3
     bar_pct = None
@@ -389,8 +391,12 @@ def compute_compensation_stats(postings: list[dict[str, Any]], country: str | No
             "med_left": round((median - s_min) / span * 100, 1),
         }
 
+    def _to_lpa(v: float | None) -> float | None:
+        return round(v / 100_000.0, 1) if (v is not None and currency == "INR") else None
+
     return {
         "currency": currency,
+        "display_unit": "LPA" if currency == "INR" else (f"{currency} per year" if currency else None),
         "period": "annual" if currency else None,
         "n_relevant": n_rel,
         "n_disclosed": n_disc,
@@ -398,6 +404,7 @@ def compute_compensation_stats(postings: list[dict[str, Any]], country: str | No
         "n_predicted_excluded": n_predicted_excluded,
         "predicted_reference_count": len(predicted_values),
         "predicted_reference_median": round(statistics.median(predicted_values), 2) if predicted_values else None,
+        "predicted_reference_median_lpa": _to_lpa(statistics.median(predicted_values)) if predicted_values else None,
         "n_hourly_excluded": n_hourly_excluded,
         "n_hourly_normalised": n_hourly_normalised,
         "n_monthly_normalised": n_monthly_normalised,
@@ -412,7 +419,11 @@ def compute_compensation_stats(postings: list[dict[str, Any]], country: str | No
         "p25": p25,
         "p75": p75,
         "iqr": iqr,
+        "median_lpa": _to_lpa(median),
+        "p25_lpa": _to_lpa(p25),
+        "p75_lpa": _to_lpa(p75),
         "has_band": has_band,
+        "is_indicative": is_indicative,
         "bar_pct": bar_pct,
     }
 

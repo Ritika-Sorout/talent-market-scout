@@ -90,10 +90,18 @@ def test_five_disclosed_shows_band_and_excludes_predicted():
     band = brief.recommendations.salary_band
     assert band.low is not None and band.high is not None
     assert band.has_band is True
+    assert band.is_indicative is True
     assert band.n_disclosed == 5
+    assert "indicative (n < 10)" in band.basis
     assert "IQR of 5 employer-disclosed salaries" in band.basis
     assert "salariess" not in md
-    assert "2,550,000-2,550,000 INR per year" in md
+    assert "25.5-25.5 LPA" in md
+    assert "25.5 LPA" in brief.insights[1].computed_line
+
+    brief_10, md_10 = _build_brief_for_disclosed(10, 20)
+    assert brief_10.recommendations.salary_band.is_indicative is False
+    assert "indicative" not in brief_10.recommendations.salary_band.basis
+    assert "25.5-25.5 LPA" in md_10
 
 
 def test_total_matches_vs_sampled_vs_relevant_rendered():

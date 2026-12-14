@@ -153,6 +153,15 @@ def test_failure_paths_record_assumptions_and_limitations():
     stats_out = nodes["compute_stats"]({"raw_postings": [], "postings": [], "request": {"role": "Data Analyst", "country": "in"}, "retry_count": 0})
     assert any("No relevant postings remained" in l for l in stats_out["limitations"])
 
+    stats_rel = nodes["compute_stats"]({
+        "raw_postings": _mk_page_rows(1, 2),
+        "postings": _mk_page_rows(1, 2),
+        "batch_results": [{"batch_index": 0, "skills_by_id": {"p-1-0": ["SQL"]}}],
+        "request": {"role": "Data Analyst", "country": "in"},
+        "retry_count": 0,
+    })
+    assert any("selection bias" in l.lower() for l in stats_rel["limitations"])
+
 
 def test_structural_and_unintelligible_gibberish_routing():
     from langgraph.types import Command

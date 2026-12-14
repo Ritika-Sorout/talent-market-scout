@@ -239,6 +239,14 @@
       a.click();
     }
 
+    function fmtSal(val, currency) {
+      if (currency === "INR") {
+        const lpa = (Number(val) / 100000).toFixed(1).replace(/\.0$/, "");
+        return `${lpa} LPA`;
+      }
+      return `${Math.round(val).toLocaleString()} ${esc(currency)}`;
+    }
+
     function plural(n, word) {
       return n === 1 ? word : word + "s";
     }
@@ -253,12 +261,16 @@
       const dl = b.demand_level;
       const demandClass = dl.label;
       const band = b.recommendations.salary_band;
+      const indChip = band.is_indicative ? ` <span class="chip Moderate">Indicative (n &lt; 10)</span>` : "";
       let salHtml = `<div class="muted">${esc(band.basis)}</div>`;
       if (band.has_band && band.low !== null && band.high !== null) {
         const trackHtml = band.bar_pct
           ? `<div class="sal-track"><div class="sal-iqr" style="left:${band.bar_pct.iqr_left}%; width:${band.bar_pct.iqr_width}%;"></div><div class="sal-med" style="left:${band.bar_pct.med_left}%;"></div></div>`
           : "";
-        salHtml = `<div><strong>${Math.round(band.low).toLocaleString()} – ${Math.round(band.high).toLocaleString()} ${esc(band.currency)}</strong> / year <span class="muted">(${esc(band.basis)})</span></div>${trackHtml}`;
+        const rangeText = band.currency === "INR"
+          ? `${(Number(band.low) / 100000).toFixed(1).replace(/\.0$/, "")} – ${fmtSal(band.high, "INR")}`
+          : `${Math.round(band.low).toLocaleString()} – ${Math.round(band.high).toLocaleString()} ${esc(band.currency)} / year`;
+        salHtml = `<div><strong>${rangeText}</strong>${indChip} <span class="muted">(${esc(band.basis)})</span></div>${trackHtml}`;
       }
       const insightsHtml = b.insights.map((ins) => {
         const evList = (ins.evidence || []).map((e) => {
