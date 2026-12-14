@@ -31,14 +31,15 @@ REQUEST_TIMEOUT_S = 15.0
 MAX_TOOL_CALLS_PER_NODE = 3
 MAX_AGE_DAYS = 60
 
-# Demand-only outlook rubric thresholds (disclosure_share is excluded because
+# Demand level rubric thresholds (disclosure_share is excluded because
 # pay-transparency norms vary by region/employer and confound competition).
-# All signals reflect demand only; "Hard to fill" is unreachable from posting data.
+# All signals reflect posting demand only, not candidate supply.
 OUTLOOK_VOL_THRESHOLD = 30
 OUTLOOK_FRESH_7D_THRESHOLD = 0.35
 OUTLOOK_TOP1_CONC_MAX = 0.25
 OUTLOOK_MIN_SAMPLE_FOR_CONC = 5
-OUTLOOK_COMPETITIVE_SCORE = 2
+DEMAND_HIGH_SCORE = 2
+DEMAND_MODERATE_SCORE = 1
 
 
 REQUIRED_ENV_VARS = ("GOOGLE_API_KEY", "ADZUNA_APP_ID", "ADZUNA_APP_KEY")

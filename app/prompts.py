@@ -97,7 +97,7 @@ RULES:
 - NEVER use trend or subjective value words: momentum, growth, surge, trend, healthy, robust.
 - Summary MUST be 2 short factual restatement sentences with zero digits and zero speculation.
 - Provide exactly 3 insight_texts with ids 'demand', 'compensation', and 'skills', each restating only what the supplied stats show (no digits, no adjectives implying growth/momentum).
-- Match the supplied <outlook_label> ('{outlook_label}') in one factual line with no digits, reflecting posting counts only.
+- Match the supplied demand level ('{outlook_label}', one of High / Moderate / Low) in one factual line with no digits, reflecting posting counts only (avoid circular phrases).
 - NEVER cite 'within 30 days' as freshness evidence; refer only to past-week share and employer spread from <stats>.
 - State clearly where evidence is bounded: descriptions are Adzuna snippets, predicted pay is excluded, and volume reflects demand rather than talent supply.
 FAILURE: If stats show thin or zero evidence, restate qualitatively that evidence is insufficient (with zero digits or value words)."""

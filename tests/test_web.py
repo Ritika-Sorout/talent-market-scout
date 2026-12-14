@@ -143,6 +143,7 @@ def test_web_sse_two_pauses_memory_and_brief():
     assert "ins.computed_line" in html
     assert "ins.interpretation_line" in html
     assert "ins.drawer_tag" in html
+    assert "b.demand_level" in html
 
     mem = client.get("/api/memory").json()
     assert mem["preferences"]["default_country"] == "us"

@@ -73,7 +73,8 @@ import re
 from pydantic import field_validator
 
 Confidence = Literal["High", "Medium", "Low"]
-OutlookLabel = Literal["Favourable", "Competitive", "Hard to fill"]
+DemandLevelLabel = Literal["High", "Moderate", "Low"]
+OutlookLabel = DemandLevelLabel
 
 
 class PostingSkills(BaseModel):
@@ -138,9 +139,12 @@ class Recommendations(BaseModel):
     top_skill_stats: list[dict[str, Any]] = Field(default_factory=list, max_length=8)
 
 
-class HiringOutlook(BaseModel):
-    label: OutlookLabel
+class DemandLevel(BaseModel):
+    label: DemandLevelLabel
     reason: str
+
+
+HiringOutlook = DemandLevel
 
 
 class QA(BaseModel):
@@ -172,7 +176,7 @@ class MarketBrief(BaseModel):
     summary: str
     insights: list[Insight] = Field(min_length=1)
     recommendations: Recommendations
-    hiring_outlook: HiringOutlook
+    demand_level: DemandLevel
     market_snapshot: MarketSnapshot | None = None
     run_notes: RunNotes
 

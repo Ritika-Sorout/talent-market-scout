@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from app.analysis import (
     assign_confidence,
-    choose_hiring_outlook,
+    choose_demand_level,
     compute_compensation_stats,
     compute_demand_stats,
     make_batches,
@@ -94,9 +94,10 @@ def test_confidence_thresholds_and_denominators():
 
 
 def test_outlook_all_branches_and_recency_stats():
-    assert choose_hiring_outlook(n_relevant=0, share_7d=None, top1_employer_share=0.0) == ("Competitive", 0, ["insufficient_evidence"])
-    assert choose_hiring_outlook(n_relevant=5, share_7d=0.1, top1_employer_share=0.6)[0] == "Favourable"
-    assert choose_hiring_outlook(n_relevant=60, share_7d=0.4, top1_employer_share=0.1)[0] == "Competitive"
+    assert choose_demand_level(n_relevant=0, share_7d=None, top1_employer_share=0.0) == ("Low", 0, ["insufficient_evidence"])
+    assert choose_demand_level(n_relevant=5, share_7d=0.1, top1_employer_share=0.6)[0] == "Low"
+    assert choose_demand_level(n_relevant=35, share_7d=0.1, top1_employer_share=0.6)[0] == "Moderate"
+    assert choose_demand_level(n_relevant=60, share_7d=0.4, top1_employer_share=0.1)[0] == "High"
 
     now = datetime(2026, 12, 14, tzinfo=timezone.utc)
     d = compute_demand_stats(

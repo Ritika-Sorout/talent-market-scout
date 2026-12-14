@@ -68,7 +68,7 @@ def test_markdown_uses_per_year_and_rounded_ratios():
                          "min": 80000.0, "max": 120000.0, "median": 100000.0, "q1": 90000.0, "q3": 110000.0, "iqr": 20000.0},
         "skills": {"n_analysed": 7, "failed_batches": 0, "total_batches": 1, "top_skills": [{"skill": "SQL", "count": 7, "share": 1.0}]},
         "confidence": {"demand": "Low", "compensation": "Low", "skills": "Low", "outlook": "Low"},
-        "outlook": {"label": "Favourable", "score": 1, "signals": []},
+        "demand_level": {"label": "Moderate", "reason": "1 relevant posting.", "score": 1, "signals": []},
     }
     assert stats["demand"]["employer_diversity"] == 1.0
     brief = assemble_market_brief(

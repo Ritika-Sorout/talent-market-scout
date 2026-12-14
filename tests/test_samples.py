@@ -22,7 +22,7 @@ def test_committed_samples_validate_and_have_required_sections():
             assert band.has_band is False
 
         md = mpath.read_text()
-        for heading in ("## Summary", "## Insights", "## Recommendations", "## Hiring outlook", "## Run notes"):
+        for heading in ("## Summary", "## Insights", "## Recommendations", "## Demand level", "## Run notes"):
             assert heading in md
         if expect_qa:
             assert "## Clarification (before the brief)" in md

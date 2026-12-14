@@ -35,7 +35,7 @@ def test_outlook_and_summary_validators():
     data = brief.model_dump()
 
     bad_outlook = dict(data)
-    bad_outlook["hiring_outlook"] = {"label": "Easy to fill", "reason": "lots"}
+    bad_outlook["demand_level"] = {"label": "Easy to fill", "reason": "lots"}
     with pytest.raises(ValidationError):
         MarketBrief.model_validate(bad_outlook)
 
@@ -55,7 +55,7 @@ def test_json_and_markdown_roundtrip():
     parsed = MarketBrief.model_validate(json.loads(to_json(brief)))
     assert parsed.recommendations.salary_band.currency == "INR"
     md = to_markdown(parsed)
-    for heading in ("## Summary", "## Insights", "## Recommendations", "## Hiring outlook", "## Run notes"):
+    for heading in ("## Summary", "## Insights", "## Recommendations", "## Demand level", "## Run notes"):
         assert heading in md
     assert "based on 12 postings" in md
 
@@ -67,14 +67,15 @@ def test_number_guard_catches_invented_stats():
     assert find_ungrounded_numbers("Found 999 postings with median 42,000,000.", allowed) == ["999", "42,000,000"]
 
 
-def test_outlook_label_schema_permits_hard_to_fill():
+def test_demand_level_schema_permits_high_moderate_low():
     stats = _sample_stats()
     narrative = build_deterministic_narrative({"role": "Data Analyst", "location": "Bangalore"}, stats)
     brief = assemble_market_brief(
         narrative=narrative, stats=stats, clarification_qa=[],
-        retries=0, cache_hits=0, errors=[], assumptions=[], limitations=[], prompt_versions={"write_brief": "v1"},
+        retries=0, cache_hits=0, errors=[], assumptions=[], limitations=[], prompt_versions={"write_brief": "v3"},
     )
-    data = brief.model_dump()
-    data["hiring_outlook"]["label"] = "Hard to fill"
-    validated = MarketBrief.model_validate(data)
-    assert validated.hiring_outlook.label == "Hard to fill"
+    for lbl in ("High", "Moderate", "Low"):
+        data = brief.model_dump()
+        data["demand_level"]["label"] = lbl
+        validated = MarketBrief.model_validate(data)
+        assert validated.demand_level.label == lbl

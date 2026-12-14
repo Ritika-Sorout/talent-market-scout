@@ -99,7 +99,7 @@ def test_over_200_postings_batched_via_send_and_produces_brief():
     assert out["stats"]["counts"]["analysed"] == 230
     assert out["brief"]["recommendations"]["top_skills"][:2] == ["PostgreSQL", "SQL"]
     assert "Interpreted" in out["brief"]["insights"][0]["evidence_tags"]
-    assert "## Hiring outlook" in out["markdown"]
+    assert "## Demand level" in out["markdown"]
 
 
 def test_ungrounded_brief_triggers_retry_and_fallback():

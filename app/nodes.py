@@ -639,12 +639,12 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
         errors = list(state.get("errors") or [])
         fetch_log = state.get("fetch_log") or []
         cache_hits = sum(1 for entry in fetch_log if entry.get("cache_hit"))
-        outlook_label = (stats.get("outlook") or {}).get("label", "Competitive")
+        demand_label = ((stats.get("demand_level") or stats.get("outlook")) or {}).get("label", "Low")
 
         base_prompt = BRIEF_V3.format(
             request_json=json.dumps(req),
             stats_json=json.dumps(stats),
-            outlook_label=outlook_label,
+            outlook_label=demand_label,
             limitations_json=json.dumps(limitations),
             assumptions_json=json.dumps(assumptions),
         )

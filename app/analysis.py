@@ -2,9 +2,10 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app.config import (
+    DEMAND_HIGH_SCORE,
+    DEMAND_MODERATE_SCORE,
     MAX_AGE_DAYS,
     MIN_DISCLOSED,
-    OUTLOOK_COMPETITIVE_SCORE,
     OUTLOOK_FRESH_7D_THRESHOLD,
     OUTLOOK_MIN_SAMPLE_FOR_CONC,
     OUTLOOK_TOP1_CONC_MAX,
@@ -443,26 +444,25 @@ def assign_confidence(
     return {"demand": demand, "compensation": comp, "skills": skills, "outlook": outlook}
 
 
-def choose_hiring_outlook(
+def choose_demand_level(
     *,
     n_relevant: int,
     share_7d: float | None = None,
     top1_employer_share: float = 1.0,
 ) -> tuple[str, int, list[str]]:
-    """Deterministic demand-only outlook rubric.
+    """Deterministic demand-only level rubric (High / Moderate / Low).
 
-    Signal directions (each adds +1 toward "Competitive"):
-      1. n_relevant >= OUTLOOK_VOL_THRESHOLD (30): higher posting volume -> more competing roles.
-      2. share_7d >= OUTLOOK_FRESH_7D_THRESHOLD (0.35): fresher 7-day posting share -> active hiring velocity.
+    Signal directions (each adds +1 toward higher demand):
+      1. n_relevant >= OUTLOOK_VOL_THRESHOLD (30): higher posting volume -> more active demand.
+      2. share_7d >= OUTLOOK_FRESH_7D_THRESHOLD (0.35): higher 7-day share -> fresher hiring velocity.
       3. top1_employer_share <= OUTLOOK_TOP1_CONC_MAX (0.25) when n_relevant >= 5: lower single-employer
-         concentration -> broader multi-employer competition.
+         concentration -> broader multi-employer demand.
 
-    disclosure_share is intentionally dropped (regional/company transparency rules confound competition).
-    "Hard to fill" is unreachable from posting data alone because postings do not measure candidate supply.
-    For n_relevant == 0, returns neutral label "Competitive" with ["insufficient_evidence"].
+    disclosure_share is intentionally excluded (regional/company transparency rules confound demand).
+    For n_relevant == 0, returns "Low" with ["insufficient_evidence"].
     """
     if n_relevant <= 0:
-        return "Competitive", 0, ["insufficient_evidence"]
+        return "Low", 0, ["insufficient_evidence"]
 
     score = 0
     signals: list[str] = []
@@ -477,8 +477,16 @@ def choose_hiring_outlook(
         score += 1
         signals.append(f"low_top1_concentration(<={OUTLOOK_TOP1_CONC_MAX:.0%})")
 
-    label = "Competitive" if score >= OUTLOOK_COMPETITIVE_SCORE else "Favourable"
+    if score >= DEMAND_HIGH_SCORE:
+        label = "High"
+    elif score >= DEMAND_MODERATE_SCORE:
+        label = "Moderate"
+    else:
+        label = "Low"
     return label, score, signals
+
+
+choose_hiring_outlook = choose_demand_level
 
 
 def compute_all_stats(
@@ -507,7 +515,7 @@ def compute_all_stats(
         retries_exhausted=retries_exhausted,
         snippets_only=True,
     )
-    outlook_label, outlook_score, outlook_signals = choose_hiring_outlook(
+    demand_label, demand_score, demand_signals = choose_demand_level(
         n_relevant=demand["n_relevant"],
         share_7d=demand["share_7d"],
         top1_employer_share=demand["top1_employer_share"],
@@ -528,10 +536,10 @@ def compute_all_stats(
         "compensation": comp,
         "skills": skills,
         "confidence": confidence,
-        "outlook": {
-            "label": outlook_label,
-            "score": outlook_score,
-            "signals": outlook_signals,
+        "demand_level": {
+            "label": demand_label,
+            "score": demand_score,
+            "signals": demand_signals,
         },
         "market_snapshot": snapshot,
         "evidence": evidence,

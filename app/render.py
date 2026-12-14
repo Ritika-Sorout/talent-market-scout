@@ -3,8 +3,8 @@ from typing import Any
 from app.config import MIN_DISCLOSED
 from app.schemas import (
     BriefNarrative,
+    DemandLevel,
     EvidenceItem,
-    HiringOutlook,
     Insight,
     MarketBrief,
     MarketSnapshot,
@@ -68,7 +68,7 @@ def format_stats_facts(stats: dict[str, Any], request: dict[str, Any] | None = N
     demand = stats.get("demand") or {}
     comp = stats.get("compensation") or {}
     skills = stats.get("skills") or {}
-    outlook = stats.get("outlook") or {}
+    outlook = stats.get("demand_level") or stats.get("outlook") or {}
 
     n_rel = counts.get("relevant", 0)
     n_disc = comp.get("n_disclosed", 0)
@@ -116,18 +116,18 @@ def format_stats_facts(stats: dict[str, Any], request: dict[str, Any] | None = N
     n_ana = counts.get("analysed", 0)
     skills_lead = f"Top skills mentioned in snippets across {n_ana} analysed {_plural(n_ana, 'posting')}: {skills_str}."
 
-    outlook_label = outlook.get("label", "Competitive")
-    outlook_lead = (
+    distinct_emp = demand.get("distinct_employers", 0)
+    demand_level_lead = (
         ""
         if n_rel == 0
-        else f"Demand rubric rated '{outlook_label}' across {n_rel} relevant {_plural(n_rel, 'posting')}."
+        else f"{n_rel} relevant {_plural(n_rel, 'posting')} across {distinct_emp} distinct {_plural(distinct_emp, 'employer')} ({freshness_str})."
     )
     return {
         "summary_lead": summary_lead,
         "demand_lead": demand_lead,
         "compensation_lead": compensation_lead,
         "skills_lead": skills_lead,
-        "outlook_lead": outlook_lead,
+        "demand_level_lead": demand_level_lead,
     }
 
 
@@ -201,17 +201,14 @@ def _clean_prose_text(text: str) -> str:
 _SUPPLY_CAVEAT = "Based on posting volume only; does not measure candidate supply."
 
 
-def _format_outlook_reason(raw_reason: str, label: str, n_relevant: int) -> str:
-    """Keep outlook reason to a single line, define Competitive, and always append supply caveat."""
+def _format_demand_reason(raw_reason: str, n_relevant: int) -> str:
+    """Keep demand level reason non-circular, one single line, and always append supply caveat."""
     if n_relevant <= 0:
         return f"Insufficient evidence (0 relevant postings, Low confidence). {_SUPPLY_CAVEAT}"
     cleaned = " ".join((raw_reason or "").split()).strip()
     cleaned = re.sub(r"\s*Based on posting volume only;?\s*does not measure candidate supply\.?", "", cleaned, flags=re.I).strip()
     if cleaned and not cleaned.endswith((".", "!", "?")):
         cleaned += "."
-    if label == "Competitive" and "competitive means" not in cleaned.lower():
-        defn = "Competitive means multiple employers are actively hiring for this role."
-        cleaned = f"{cleaned} {defn}".strip()
     return f"{cleaned} {_SUPPLY_CAVEAT}".strip()
 
 
@@ -220,7 +217,6 @@ def build_deterministic_narrative(request: dict[str, Any], stats: dict[str, Any]
     role = request.get("role") or "target role"
     loc = request.get("location") or request.get("country", "target market")
     counts = stats.get("counts", {})
-    outlook_label = (stats.get("outlook") or {}).get("label", "Competitive")
     n_rel = counts.get("relevant", 0)
     facts = format_stats_facts(stats, request=request)
 
@@ -235,7 +231,7 @@ def build_deterministic_narrative(request: dict[str, Any], stats: dict[str, Any]
             f"Posting volume reflects employer demand rather than candidate supply."
         )
 
-    reason = _format_outlook_reason(facts["outlook_lead"], outlook_label, n_rel)
+    reason = _format_demand_reason(facts["demand_level_lead"], n_rel)
     return BriefNarrative(
         summary=summary,
         insight_texts=[
@@ -355,13 +351,12 @@ def assemble_market_brief(
             top_skills=top_skills,
             top_skill_stats=top_skill_stats,
         ),
-        hiring_outlook=HiringOutlook(
-            label=stats["outlook"]["label"],
-            reason=_format_outlook_reason(
-                f"{facts['outlook_lead']} {_clean_prose_text(narrative.outlook_reason)}".strip()
-                if used_llm and facts["outlook_lead"]
+        demand_level=DemandLevel(
+            label=(stats.get("demand_level") or stats.get("outlook") or {}).get("label", "Low"),
+            reason=_format_demand_reason(
+                f"{facts['demand_level_lead']} {_clean_prose_text(narrative.outlook_reason)}".strip()
+                if used_llm and facts["demand_level_lead"]
                 else _clean_prose_text(narrative.outlook_reason),
-                stats["outlook"]["label"],
                 counts["relevant"],
             ),
         ),
@@ -427,7 +422,7 @@ def to_markdown(b: MarketBrief) -> str:
             f"- **Work mode:** remote {rm.get('remote', 0)}, hybrid {rm.get('hybrid', 0)}, onsite {rm.get('onsite', 0)}, unspecified {rm.get('unspecified', 0)}",
             f"- **Seniority:** entry/jr {sm.get('entry_junior', 0)}, mid {sm.get('mid', 0)}, senior/lead {sm.get('senior_lead', 0)}, unspecified {sm.get('unspecified', 0)}",
         ]
-    out += ["", "## Hiring outlook", f"**{b.hiring_outlook.label}** - {b.hiring_outlook.reason}", "", "## Run notes"]
+    out += ["", "## Demand level", f"**{b.demand_level.label}** - {b.demand_level.reason}", "", "## Run notes"]
     n = b.run_notes
     out.append(
         f"- {n.total_matches} total matches, {n.postings_retrieved} sampled, {n.postings_relevant} relevant "

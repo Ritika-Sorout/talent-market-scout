@@ -165,11 +165,13 @@ def test_zero_posting_outlook_reason_and_supply_caveat():
         limitations=["No postings found."],
         prompt_versions={"write_brief": "v1"},
     )
-    assert brief.hiring_outlook.label == "Competitive"
-    assert "\n" not in brief.hiring_outlook.reason
-    assert brief.hiring_outlook.reason.startswith("Insufficient evidence")
-    assert "Low confidence" in brief.hiring_outlook.reason
-    assert brief.hiring_outlook.reason.endswith("Based on posting volume only; does not measure candidate supply.")
+    assert brief.demand_level.label == "Low"
+    assert "\n" not in brief.demand_level.reason
+    assert brief.demand_level.reason.startswith("Insufficient evidence")
+    assert "Low confidence" in brief.demand_level.reason
+    assert brief.demand_level.reason.endswith("Based on posting volume only; does not measure candidate supply.")
+    assert "Competitive means" not in brief.demand_level.reason
+    assert "Demand rubric rated" not in brief.demand_level.reason
 
 
 def test_derived_evidence_tags_reflect_actual_data():
@@ -297,7 +299,7 @@ def test_digit_guard_and_brief_numbers_match_stats():
         used_llm=True,
     )
     allowed = allowed_numbers_from_stats(stats)
-    all_prose = " ".join([brief.summary, brief.hiring_outlook.reason, *(i.statement for i in brief.insights)])
+    all_prose = " ".join([brief.summary, brief.demand_level.reason, *(i.statement for i in brief.insights)])
     assert find_ungrounded_numbers(all_prose, allowed) == []
     assert brief_full.insights[0].n_postings == 12
 

@@ -193,8 +193,8 @@ def test_structural_and_unintelligible_gibberish_routing():
     res1 = app.invoke(Command(resume=["!!!"]), {"configurable": {"thread_id": "t-bang"}})
     assert res1["request"]["unusable"] is True
     assert res1.get("retry_count", 0) == 0  # retry_count is NOT overloaded
-    assert res1["brief"]["hiring_outlook"]["label"] != "Hard to fill"
-    assert res1["brief"]["hiring_outlook"]["reason"].startswith("Insufficient evidence")
+    assert res1["brief"]["demand_level"]["label"] == "Low"
+    assert res1["brief"]["demand_level"]["reason"].startswith("Insufficient evidence")
 
     # 2) LLM unintelligible flag ("asdfgh, nowhere") -> unmapped path without overloading retry_count or slow write_brief LLM
     paused2 = app.invoke({"raw_request": "asdfgh, nowhere"}, {"configurable": {"thread_id": "t-gib"}})
@@ -204,4 +204,5 @@ def test_structural_and_unintelligible_gibberish_routing():
     assert res2["request"]["unusable"] is True
     assert res2.get("retry_count", 0) == 0
     assert any("unintelligible" in l.lower() for l in res2["limitations"])
-    assert res2["brief"]["hiring_outlook"]["reason"].startswith("Insufficient evidence")
+    assert res2["brief"]["demand_level"]["label"] == "Low"
+    assert res2["brief"]["demand_level"]["reason"].startswith("Insufficient evidence")

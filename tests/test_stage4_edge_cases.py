@@ -168,7 +168,7 @@ def test_api_timeout_produces_valid_fallback_brief():
     app = build_graph(llm_factory=lambda _r: _LLMStub(handlers), jobs_client=client, enable_plan_approval=False)
     out = app.invoke({"raw_request": "Data Analyst, Austin"}, {"configurable": {"thread_id": "t-timeout"}})
     brief = MarketBrief.model_validate(out["brief"])
-    assert brief.hiring_outlook.label in ("Favourable", "Competitive", "Hard to fill")
+    assert brief.demand_level.label in ("High", "Moderate", "Low")
     assert len(out["errors"]) >= 1
     assert "## Run notes" in out["markdown"]
 

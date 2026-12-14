@@ -36,9 +36,9 @@
     button.ghost:hover { border-color: var(--ink); }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     .chip { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 11px; font-weight: 600; font-family: var(--mono); background: var(--low-bg); color: var(--low-ink); }
-    .chip.High, .chip.Favourable { background: var(--high-bg); color: var(--high-ink); }
-    .chip.Medium, .chip.Competitive { background: var(--med-bg); color: var(--med-ink); }
-    .chip.Low, .chip.Hard { background: var(--err-bg); color: var(--err-ink); }
+    .chip.High { background: var(--high-bg); color: var(--high-ink); }
+    .chip.Medium, .chip.Moderate { background: var(--med-bg); color: var(--med-ink); }
+    .chip.Low { background: var(--err-bg); color: var(--err-ink); }
     .steps { list-style: none; padding: 0; margin: 0; }
     .steps li { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; }
     .steps li:last-child { border-bottom: none; }
@@ -250,7 +250,8 @@
         $("briefCard").classList.remove("hidden");
         return;
       }
-      const outlookClass = b.hiring_outlook.label.startsWith("Hard") ? "Hard" : b.hiring_outlook.label;
+      const dl = b.demand_level;
+      const demandClass = dl.label;
       const band = b.recommendations.salary_band;
       let salHtml = `<div class="muted">${esc(band.basis)}</div>`;
       if (band.has_band && band.low !== null && band.high !== null) {
@@ -296,14 +297,14 @@
       $("briefCard").innerHTML = `
         <div class="card">
           <div class="row" style="justify-content:space-between; margin-bottom:12px;">
-            <span class="chip ${outlookClass}">${esc(b.hiring_outlook.label)}</span>
+            <span class="chip ${esc(demandClass)}">Demand level: ${esc(dl.label)}</span>
             <div class="row">
               <button id="dlJsonBtn" class="ghost" type="button">Download JSON</button>
               <button id="dlMdBtn" class="ghost" type="button">Download Markdown</button>
             </div>
           </div>
           <p style="margin:0 0 8px;">${esc(b.summary)}</p>
-          <div class="muted">${esc(b.hiring_outlook.reason)}</div>
+          <div class="muted">${esc(dl.reason)}</div>
         </div>
         <div class="card"><h2>Insights &amp; Evidence</h2>${insightsHtml}</div>
         <div class="card">
