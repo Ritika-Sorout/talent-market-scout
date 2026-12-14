@@ -128,3 +128,5 @@ def test_total_matches_vs_sampled_vs_relevant_rendered():
     assert brief.run_notes.total_matches == 180
     assert "180 total matches, 125 sampled, 120 relevant" in brief.summary
     assert "180 total matches, 125 sampled, 120 relevant" in md
+    assert "within 30 days" not in brief.insights[0].statement.lower()
+    assert "in the past 7 days" in brief.insights[0].statement

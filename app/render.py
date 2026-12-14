@@ -126,9 +126,16 @@ def build_deterministic_narrative(request: dict[str, Any], stats: dict[str, Any]
             f"Insufficient disclosure (0 of {n_rel} {_plural(n_rel, 'posting')}, 0%) for {(comp.get('currency') or 'local currency')} annual salary "
             f"(predicted values excluded)."
         )
+    n_known = demand.get("n_known_dates", 0)
+    n_7d = demand.get("n_within_7d", 0)
+    freshness_str = (
+        f"{n_7d} of {n_known} dated {_plural(n_known, 'posting')} ({_fmt_pct(n_7d, n_known)}) appeared in the past 7 days"
+        if n_known
+        else "posting dates were unavailable"
+    )
     demand_stmt = (
         f"Found {n_rel} relevant {_plural(n_rel, 'posting')} from {demand.get('distinct_employers', 0)} {_plural(demand.get('distinct_employers', 0), 'employer')}; "
-        f"{demand.get('n_within_30d', 0)} {_plural(demand.get('n_within_30d', 0), 'posting')} appeared within 30 days."
+        f"{freshness_str}."
     )
     n_ana = counts.get("analysed", 0)
     skills_stmt = f"Top skills mentioned in snippets across {n_ana} analysed {_plural(n_ana, 'posting')}: {skills_str}."

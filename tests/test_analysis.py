@@ -1,4 +1,4 @@
-from app.analysis import compute_compensation_stats, merge_batch_skills
+from app.analysis import choose_hiring_outlook, compute_compensation_stats, merge_batch_skills
 
 
 def _disclosed_postings(salaries: list[float]) -> list[dict]:
@@ -57,3 +57,16 @@ def test_compensation_has_band_and_bar_pct_thresholds():
     assert five["p75"] == 120000.0
     assert five["median"] == 100000.0
     assert five["bar_pct"] == {"iqr_left": 25.0, "iqr_width": 50.0, "med_left": 50.0}
+
+
+def test_outlook_uses_7d_share_not_circular_30d():
+    _label, _score, signals = choose_hiring_outlook(
+        n_relevant=10,
+        employer_diversity=0.2,
+        share_7d=0.40,
+        median=None,
+        iqr=None,
+        top_skills=[],
+    )
+    assert any("7d" in s for s in signals)
+    assert not any("30d" in s for s in signals)

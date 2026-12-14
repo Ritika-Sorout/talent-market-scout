@@ -436,14 +436,15 @@ def choose_hiring_outlook(
     *,
     n_relevant: int,
     employer_diversity: float,
-    share_30d: float | None,
-    median: float | None,
-    iqr: float | None,
-    top_skills: list[dict[str, Any]],
+    share_7d: float | None = None,
+    median: float | None = None,
+    iqr: float | None = None,
+    top_skills: list[dict[str, Any]] | None = None,
 ) -> tuple[str, int, list[str]]:
     """Heuristic outlook scorer; returns (label, score, signals_triggered)."""
     score = 0
     signals: list[str] = []
+    top_skills = top_skills or []
 
     if n_relevant >= 50:
         score += 1
@@ -451,9 +452,9 @@ def choose_hiring_outlook(
     if employer_diversity >= 0.6 and n_relevant > 0:
         score += 1
         signals.append("high_employer_diversity(>=0.6)")
-    if share_30d is not None and share_30d >= 0.6:
+    if share_7d is not None and share_7d >= 0.35:
         score += 1
-        signals.append("fresh_demand(>=60%_30d)")
+        signals.append("fresh_demand(>=35%_7d)")
     if median and iqr is not None and (iqr / median) >= 0.4:
         score += 1
         signals.append("wide_pay_dispersion(IQR/median>=0.4)")
@@ -499,7 +500,7 @@ def compute_all_stats(
     outlook_label, outlook_score, outlook_signals = choose_hiring_outlook(
         n_relevant=demand["n_relevant"],
         employer_diversity=demand["employer_diversity"],
-        share_30d=demand["share_30d"],
+        share_7d=demand["share_7d"],
         median=comp["median"],
         iqr=comp["iqr"],
         top_skills=skills["top_skills"],
