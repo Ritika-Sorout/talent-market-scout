@@ -161,7 +161,8 @@ class AdzunaClient:
                         "status": "error", "kind": "malformed", "http_status": 200,
                         "postings": [], "log": {"country": country, "what": what, "where": where, "page": page, "status": "malformed", "count": 0},
                     }
-                self._write_cache(cache_path, data)
+                if self.cache_ttl_s > 0:
+                    self._write_cache(cache_path, data)
                 return self._result_from_data(data, country=country, what=what, where=where, page=page, cache_hit=False)
             except httpx.TimeoutException as exc:
                 if attempt < self.max_http_retries:

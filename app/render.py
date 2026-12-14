@@ -314,7 +314,7 @@ def assemble_market_brief(
     if has_band:
         low = comp["q1"]
         high = comp["q3"]
-        basis = f"IQR of {n_disc} employer-disclosed {_plural(n_disc, 'salary' if n_disc == 1 else 'salaries')}"
+        basis = f"IQR of {n_disc} employer-disclosed {'salary' if n_disc == 1 else 'salaries'}"
     else:
         low = None
         high = None

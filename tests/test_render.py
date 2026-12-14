@@ -90,6 +90,7 @@ def test_five_disclosed_shows_band_and_excludes_predicted():
     assert band.has_band is True
     assert band.n_disclosed == 5
     assert "IQR of 5 employer-disclosed salaries" in band.basis
+    assert "salariess" not in md
     assert "2,550,000-2,550,000 INR per year" in md
 
 
