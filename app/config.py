@@ -1,0 +1,41 @@
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+
+ALLOWED_COUNTRIES = ("gb", "us", "in", "ca", "au", "sg", "de", "fr", "nl")
+COUNTRY_CURRENCY = {
+    "gb": "GBP",
+    "us": "USD",
+    "in": "INR",
+    "ca": "CAD",
+    "au": "AUD",
+    "sg": "SGD",
+    "de": "EUR",
+    "fr": "EUR",
+    "nl": "EUR",
+}
+
+MIN_RELEVANT = 15
+MAX_RETRIES = 2
+BATCH_SIZE = 50
+MAX_PAGE = 5
+MAX_RESULTS_PER_PAGE = 50
+MAX_DAYS_OLD_LIMIT = 90
+REQUEST_TIMEOUT_S = 15.0
+MAX_TOOL_CALLS_PER_NODE = 6
+MAX_AGE_DAYS = 60
+
+
+REQUIRED_ENV_VARS = ("GOOGLE_API_KEY", "ADZUNA_APP_ID", "ADZUNA_APP_KEY")
+
+
+def require_env() -> None:
+    missing = [name for name in REQUIRED_ENV_VARS if not os.getenv(name)]
+    if missing:
+        raise RuntimeError(
+            f"Missing required environment variables: {', '.join(missing)}. "
+            "Copy .env.example to .env and fill them in."
+        )
