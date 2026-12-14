@@ -124,6 +124,7 @@ def _judge_relevance(
                 verdicts[item.id] = item.verdict
         except (ValidationError, Exception) as exc:
             errors.append(f"relevance fallback for chunk {start}: {exc}")
+            assumptions.append(f"Relevance classifier failed on {len(chunk)} postings; treated batch conservatively as relevant.")
             for c in chunk:
                 verdicts[c["id"]] = "relevant"
 
@@ -157,7 +158,11 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
                     )
             return {"request": data, "assumptions": assumptions}
         except (ValidationError, Exception) as exc:
-            return {"request": HiringRequest(role=raw).model_dump(), "errors": [f"intake fallback: {exc}"]}
+            return {
+                "request": HiringRequest(role=raw).model_dump(),
+                "errors": [f"intake fallback: {exc}"],
+                "assumptions": ["Used raw request text as role fallback after intake parsing failed."],
+            }
 
     def assess_clarity(state: AgentState) -> dict[str, Any]:
         req = state.get("request") or {}
@@ -166,10 +171,12 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
             parsed_json=json.dumps(req),
             allowed_countries=ALLOWED_COUNTRIES,
         )
+        assumptions: list[str] = []
         try:
             res = llm_factory("clarity").with_structured_output(ClarityAssessment).invoke(prompt)
             data = res.model_dump()
         except (ValidationError, Exception) as exc:
+            assumptions.append("Fell back to clarifying questions after clarity check failed.")
             data = ClarityAssessment(
                 is_clear=False,
                 reasons=[f"clarity parse fallback: {exc}"],
@@ -182,7 +189,7 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
             data["questions"] = [f"Which supported country and city is this role in? ({', '.join(ALLOWED_COUNTRIES)})"]
         if not data["is_clear"] and not data["questions"]:
             data["questions"] = ["What specific job role and city/country should I research?"]
-        return {"clarity": data}
+        return {"clarity": data, "assumptions": assumptions}
 
     def clarify(state: AgentState) -> dict[str, Any]:
         questions = list((state.get("clarity") or {}).get("questions") or ["Please specify the role and location."])
@@ -243,7 +250,12 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
                 "max_days_old": 30,
                 "target_n": 60,
             }
-            return {"search_plan": data, "retry_count": 0, "errors": [f"plan_search fallback: {exc}"]}
+            return {
+                "search_plan": data,
+                "retry_count": 0,
+                "errors": [f"plan_search fallback: {exc}"],
+                "assumptions": ["Used default single-title search plan after planner parsing failed."],
+            }
 
         data["country"] = forced_country
         data["title_variants"] = [t.strip() for t in data["title_variants"][:5] if t.strip()] or [req.get("role") or "analyst"]
@@ -298,6 +310,7 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
         logs: list[dict[str, Any]] = []
         errors: list[str] = []
         assumptions: list[str] = []
+        limitations: list[str] = []
         executed_valid = 0
         stopped_on_rate_or_auth = False
         primary_query_args: dict[str, Any] | None = None
@@ -316,6 +329,9 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
                 new_postings.extend(res["postings"])
             else:
                 errors.append(f"Adzuna error ({res.get('kind')}): {res.get('http_status', res.get('detail', ''))}")
+                limitations.append(
+                    f"Job search call failed ({res.get('kind', 'error')}); retrieved sample may be incomplete."
+                )
 
         try:
             ai = llm_tools.invoke([sys_msg, human_msg])
@@ -323,16 +339,19 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
         except Exception as exc:
             tool_calls = []
             errors.append(f"fetch tool-planning error: {exc}")
+            assumptions.append("Tool-planning call failed; falling back to deterministic search.")
 
         for tc in tool_calls[:MAX_TOOL_CALLS_PER_NODE]:
             if tc.get("name") != "search_jobs":
                 errors.append(f"Ignored unknown tool '{tc.get('name')}'.")
+                assumptions.append(f"Ignored unknown tool call '{tc.get('name')}'.")
                 continue
 
             clean_args, err, notes = validate_search_args(tc.get("args", {}), forced_country=country)
             assumptions.extend(notes)
             if err or clean_args is None:
                 errors.append(err or "Invalid tool arguments.")
+                assumptions.append(f"Rejected invalid search_jobs arguments ({err or 'validation error'}).")
                 continue
 
             q_args = clean_args.model_dump()
@@ -395,7 +414,13 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
                     if len(page_res.get("postings") or []) < rpp or len(new_postings) >= total_avail:
                         break
 
-        return {"raw_postings": new_postings, "fetch_log": logs, "errors": errors, "assumptions": assumptions}
+        return {
+            "raw_postings": new_postings,
+            "fetch_log": logs,
+            "errors": errors,
+            "assumptions": assumptions,
+            "limitations": limitations,
+        }
 
     def dedupe_and_validate(state: AgentState) -> dict[str, Any]:
         plan = state.get("search_plan") or {}
@@ -420,6 +445,8 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
         assumptions = list(rel_assumptions)
         if dropped_prefilter:
             assumptions.append(f"Title/snippet prefilter excluded {dropped_prefilter} unrelated postings.")
+        if cleaned["n_malformed_skipped"]:
+            assumptions.append(f"Skipped {cleaned['n_malformed_skipped']} malformed postings during deduplication.")
         if cleaned["n_outdated_dropped"]:
             limitations.append(f"Excluded {cleaned['n_outdated_dropped']} postings older than 60 days.")
         if relevant_count < MIN_RELEVANT and state.get("retry_count", 0) >= MAX_RETRIES:
@@ -535,6 +562,8 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
             limitations.append(f"{failed_b} of {total_b} skill-analysis batches failed and were excluded.")
         if relevant_count > 0:
             limitations.append("Adzuna descriptions are often snippets; skill counts reflect snippet-visible skills only.")
+        elif not req.get("unmapped_market") and not retries_exhausted:
+            limitations.append("No relevant postings remained to benchmark demand, pay, or skills.")
         comp = stats["compensation"]
         if comp["n_predicted_excluded"]:
             assumptions.append(f"Excluded {comp['n_predicted_excluded']} Adzuna-predicted salaries from disclosed pay stats.")
