@@ -98,7 +98,7 @@ def _base_responses(n_ids: int = 40):
 
 def test_insufficient_results_trigger_broadening():
     jobs = _SequenceJobsStub([5, 18])
-    app = build_graph(llm_factory=lambda _r: _LLMStub(_base_responses()), jobs_client=jobs)
+    app = build_graph(llm_factory=lambda _r: _LLMStub(_base_responses()), jobs_client=jobs, enable_plan_approval=False)
     out = app.invoke({"raw_request": "Data Analyst, Bangalore"}, {"configurable": {"thread_id": "t-broaden-1"}})
     assert out["retry_count"] == 1
     assert len(jobs.calls) == 2
@@ -107,7 +107,7 @@ def test_insufficient_results_trigger_broadening():
 
 def test_broadening_stops_after_2_retries():
     jobs = _SequenceJobsStub([2, 2, 2, 2])
-    app = build_graph(llm_factory=lambda _r: _LLMStub(_base_responses()), jobs_client=jobs)
+    app = build_graph(llm_factory=lambda _r: _LLMStub(_base_responses()), jobs_client=jobs, enable_plan_approval=False)
     out = app.invoke({"raw_request": "Niche Analyst, SmallTown"}, {"configurable": {"thread_id": "t-cap"}})
     assert out["retry_count"] == 2
     assert len(jobs.calls) == 3  # 1 initial + 2 retries
@@ -119,7 +119,7 @@ def test_malformed_response_handled_gracefully():
         return httpx.Response(200, content=b"{not-valid-json")
 
     client = AdzunaClient(app_id="x", app_key="y", cache_ttl_s=0, client=httpx.Client(transport=httpx.MockTransport(handler)))
-    app = build_graph(llm_factory=lambda _r: _LLMStub(_base_responses()), jobs_client=client)
+    app = build_graph(llm_factory=lambda _r: _LLMStub(_base_responses()), jobs_client=client, enable_plan_approval=False)
     out = app.invoke({"raw_request": "Data Analyst, Bangalore"}, {"configurable": {"thread_id": "t-malformed"}})
     assert out["relevant_count"] == 0
     assert len(out["errors"]) >= 1
@@ -131,7 +131,7 @@ def test_empty_response_routes_to_broaden_and_records_limitation():
         return httpx.Response(200, json={"count": 0, "results": []})
 
     client = AdzunaClient(app_id="x", app_key="y", cache_ttl_s=0, client=httpx.Client(transport=httpx.MockTransport(handler)))
-    app = build_graph(llm_factory=lambda _r: _LLMStub(_base_responses()), jobs_client=client)
+    app = build_graph(llm_factory=lambda _r: _LLMStub(_base_responses()), jobs_client=client, enable_plan_approval=False)
     out = app.invoke({"raw_request": "Data Analyst, Bangalore"}, {"configurable": {"thread_id": "t-empty"}})
     assert out["retry_count"] == 2
     assert out["relevant_count"] == 0
@@ -144,7 +144,7 @@ def test_invalid_tool_args_rejected_and_logged():
         {"name": "search_jobs", "args": {"what": "Data Analyst", "country": "xx", "page": 99, "results_per_page": 500}, "id": "bad1"}
     ]
     jobs = _SequenceJobsStub([20])
-    app = build_graph(llm_factory=lambda _r: _LLMStub(_base_responses(), tool_calls=bad_calls), jobs_client=jobs)
+    app = build_graph(llm_factory=lambda _r: _LLMStub(_base_responses(), tool_calls=bad_calls), jobs_client=jobs, enable_plan_approval=False)
     out = app.invoke({"raw_request": "Data Analyst, Bangalore"}, {"configurable": {"thread_id": "t-bad-args"}})
     assert any("Invalid search_jobs arguments" in e for e in out["errors"])
     assert any("deterministic default search" in a for a in out["assumptions"])
@@ -166,7 +166,7 @@ def test_interrupt_rerun_safety_zero_fetch_during_clarify():
     }
     jobs = _SequenceJobsStub([20])
     llm = _LLMStub(responses, tool_calls=[{"name": "search_jobs", "args": {"what": "Software Engineer", "country": "us", "page": 1}, "id": "c1"}])
-    app = build_graph(llm_factory=lambda _r: llm, jobs_client=jobs)
+    app = build_graph(llm_factory=lambda _r: llm, jobs_client=jobs, enable_plan_approval=False)
 
     cfg = {"configurable": {"thread_id": "t-safe"}}
     paused = app.invoke({"raw_request": "Engineer, Texas"}, cfg)

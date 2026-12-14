@@ -1,5 +1,8 @@
+from pathlib import Path
+import sqlite3
 from typing import Any, Callable
 from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
@@ -11,12 +14,29 @@ from app.state import AgentState
 from app.tools import AdzunaClient
 
 
+def make_sqlite_checkpointer(db_path: str | Path = ".cache/checkpoints.sqlite") -> SqliteSaver:
+    path = Path(db_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), check_same_thread=False)
+    saver = SqliteSaver(conn)
+    saver.setup()
+    return saver
+
+
 def route_after_clarity(state: AgentState) -> str:
     return "plan_search" if (state.get("clarity") or {}).get("is_clear") else "clarify"
 
 
 def route_after_merge(state: AgentState) -> str:
-    return "unmapped" if (state.get("request") or {}).get("unmapped_market") else "plan_search"
+    if state.get("needs_more_clarification") and int(state.get("clarification_rounds", 0)) < 2:
+        return "clarify"
+    if (state.get("request") or {}).get("unmapped_market"):
+        return "unmapped"
+    return "plan_search"
+
+
+def route_after_plan_approval(state: AgentState) -> str:
+    return "fetch_postings" if state.get("plan_approved", True) else "cancel"
 
 
 def route_after_validate(state: AgentState) -> str:
@@ -39,12 +59,15 @@ def build_graph(
     llm_factory: Callable[[str], Any] = get_llm,
     jobs_client: Any = None,
     checkpointer: Any = None,
+    enable_plan_approval: bool = True,
 ):
     client = jobs_client if jobs_client is not None else AdzunaClient()
     nodes = make_nodes(llm_factory, client)
 
     graph = StateGraph(AgentState)
     for name, fn in nodes.items():
+        if name == "approve_plan" and not enable_plan_approval:
+            continue
         graph.add_node(name, fn)
 
     graph.add_edge(START, "intake")
@@ -55,8 +78,21 @@ def build_graph(
         {"clarify": "clarify", "plan_search": "plan_search"},
     )
     graph.add_edge("clarify", "merge_answers")
-    graph.add_conditional_edges("merge_answers", route_after_merge, {"plan_search": "plan_search", "unmapped": "compute_stats"})
-    graph.add_edge("plan_search", "fetch_postings")
+    graph.add_conditional_edges(
+        "merge_answers",
+        route_after_merge,
+        {"clarify": "clarify", "plan_search": "plan_search", "unmapped": "compute_stats"},
+    )
+    if enable_plan_approval:
+        graph.add_edge("plan_search", "approve_plan")
+        graph.add_conditional_edges(
+            "approve_plan",
+            route_after_plan_approval,
+            {"fetch_postings": "fetch_postings", "cancel": "compute_stats"},
+        )
+    else:
+        graph.add_edge("plan_search", "fetch_postings")
+
     graph.add_edge("fetch_postings", "dedupe_and_validate")
     graph.add_conditional_edges(
         "dedupe_and_validate",

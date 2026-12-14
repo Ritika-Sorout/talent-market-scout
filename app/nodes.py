@@ -143,8 +143,9 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
 
     def clarify(state: AgentState) -> dict[str, Any]:
         questions = list((state.get("clarity") or {}).get("questions") or ["Please specify the role and location."])
-        answers = interrupt({"questions": questions})
-        return {"clarification_qa": _pair_qa(questions, answers)}
+        cur_round = int(state.get("clarification_rounds", 0)) + 1
+        answers = interrupt({"type": "clarification", "round": cur_round, "questions": questions})
+        return {"clarification_qa": _pair_qa(questions, answers), "clarification_rounds": cur_round}
 
     def merge_answers(state: AgentState) -> dict[str, Any]:
         req = state.get("request") or {}
@@ -161,6 +162,17 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
             assumptions = [f"merge_answers fallback used: {exc}"]
 
         limitations: list[str] = []
+        rounds = int(state.get("clarification_rounds", 1))
+        role_missing = not (data.get("role") or "").strip()
+        if role_missing and rounds < 2:
+            clarity = dict(state.get("clarity") or {})
+            clarity["questions"] = ["Please enter a specific job role (e.g., Data Analyst) and city/country."]
+            return {"request": data, "clarity": clarity, "needs_more_clarification": True, "assumptions": assumptions}
+
+        if role_missing and rounds >= 2:
+            data["role"] = state.get("raw_request") or "target role"
+            assumptions.append("Reached max 2 clarification rounds; proceeded with stated assumptions.")
+
         raw_c = (data.get("country") or "").strip().lower()
         if raw_c not in ALLOWED_COUNTRIES:
             data["country"] = None
@@ -171,7 +183,7 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
         else:
             data["country"] = raw_c
             data["unmapped_market"] = False
-        return {"request": data, "assumptions": assumptions, "limitations": limitations}
+        return {"request": data, "needs_more_clarification": False, "assumptions": assumptions, "limitations": limitations}
 
     def plan_search(state: AgentState) -> dict[str, Any]:
         req = state.get("request") or {}
@@ -194,6 +206,34 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
         data["title_variants"] = [t.strip() for t in data["title_variants"][:5] if t.strip()] or [req.get("role") or "analyst"]
         data["max_days_old"] = min(max(int(data.get("max_days_old") or 30), 1), MAX_DAYS_OLD_LIMIT)
         return {"search_plan": data, "retry_count": 0}
+
+    def approve_plan(state: AgentState) -> dict[str, Any]:
+        plan = dict(state.get("search_plan") or {})
+        decision = interrupt({"type": "plan_approval", "plan": plan})
+
+        if decision in ("cancel", False) or (isinstance(decision, dict) and decision.get("action") == "cancel"):
+            return {"plan_approved": False, "limitations": ["Search cancelled by user at plan approval."]}
+
+        if isinstance(decision, dict) and (decision.get("action") == "edit" or any(k in decision for k in ("title_variants", "where", "max_days_old"))):
+            if "title_variants" in decision and isinstance(decision["title_variants"], list):
+                cleaned_v = [str(v).strip() for v in decision["title_variants"] if str(v).strip()][:5]
+                if cleaned_v:
+                    plan["title_variants"] = cleaned_v
+            if "where" in decision:
+                w = decision["where"]
+                plan["where"] = str(w).strip() if w and str(w).strip() else None
+            if "max_days_old" in decision and decision["max_days_old"] is not None:
+                try:
+                    plan["max_days_old"] = min(max(int(decision["max_days_old"]), 1), MAX_DAYS_OLD_LIMIT)
+                except (TypeError, ValueError):
+                    pass
+            return {
+                "search_plan": plan,
+                "plan_approved": True,
+                "assumptions": ["User edited search plan prior to fetching postings."],
+            }
+
+        return {"plan_approved": True}
 
     def fetch_postings(state: AgentState) -> dict[str, Any]:
         plan = state.get("search_plan") or {}
@@ -473,6 +513,7 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
         "clarify": clarify,
         "merge_answers": merge_answers,
         "plan_search": plan_search,
+        "approve_plan": approve_plan,
         "fetch_postings": fetch_postings,
         "dedupe_and_validate": dedupe_and_validate,
         "broaden_search": broaden_search,

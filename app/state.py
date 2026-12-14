@@ -7,6 +7,8 @@ class AgentState(TypedDict, total=False):
     raw_request: str
     request: dict[str, Any]
     clarity: dict[str, Any]
+    clarification_rounds: int
+    needs_more_clarification: bool
 
     # --- audit trail (accumulate via operator.add) ---
     clarification_qa: Annotated[list[dict[str, str]], operator.add]
@@ -17,6 +19,7 @@ class AgentState(TypedDict, total=False):
 
     # --- search & data ---
     search_plan: dict[str, Any]
+    plan_approved: bool
     raw_postings: Annotated[list[dict[str, Any]], operator.add]
     postings: list[dict[str, Any]]
     relevant_count: int

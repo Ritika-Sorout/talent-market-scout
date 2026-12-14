@@ -109,7 +109,7 @@ def test_vague_clarification_answer_completes_without_infinite_pause():
     )
     app = build_graph(
         llm_factory=lambda _r: _LLMStub(_default_handlers(valid_brief)),
-        jobs_client=_FixedJobsStub(_make_postings(16)),
+        jobs_client=_FixedJobsStub(_make_postings(16)), enable_plan_approval=False,
     )
     cfg = {"configurable": {"thread_id": "t-vague"}}
     paused = app.invoke({"raw_request": "Engineer, Texas"}, cfg)
@@ -141,7 +141,7 @@ def test_invalid_brief_retries_then_succeeds_and_always_invalid_falls_back():
 
     handlers = _default_handlers(_flaky_brief)
     handlers[ClarityAssessment] = ClarityAssessment(is_clear=True, reasons=["clear"], questions=[])
-    app = build_graph(llm_factory=lambda _r: _LLMStub(handlers), jobs_client=_FixedJobsStub(_make_postings(16)))
+    app = build_graph(llm_factory=lambda _r: _LLMStub(handlers), jobs_client=_FixedJobsStub(_make_postings(16)), enable_plan_approval=False)
     out = app.invoke({"raw_request": "Data Analyst, Austin"}, {"configurable": {"thread_id": "t-retry-ok"}})
     assert attempts["n"] == 3
     MarketBrief.model_validate(out["brief"])
@@ -150,7 +150,7 @@ def test_invalid_brief_retries_then_succeeds_and_always_invalid_falls_back():
         raise ValidationError.from_exception_data("BriefNarrative", [])
 
     handlers[BriefNarrative] = _always_bad
-    app2 = build_graph(llm_factory=lambda _r: _LLMStub(handlers), jobs_client=_FixedJobsStub(_make_postings(16, all_predicted=True)))
+    app2 = build_graph(llm_factory=lambda _r: _LLMStub(handlers), jobs_client=_FixedJobsStub(_make_postings(16, all_predicted=True)), enable_plan_approval=False)
     out2 = app2.invoke({"raw_request": "Data Analyst, Austin"}, {"configurable": {"thread_id": "t-always-bad"}})
     brief = MarketBrief.model_validate(out2["brief"])
     assert brief.recommendations.salary_band.low is None
@@ -165,7 +165,7 @@ def test_api_timeout_produces_valid_fallback_brief():
     client = AdzunaClient(app_id="x", app_key="y", cache_ttl_s=0, client=httpx.Client(transport=httpx.MockTransport(handler)))
     handlers = _default_handlers(lambda _p: None)
     handlers[ClarityAssessment] = ClarityAssessment(is_clear=True, reasons=["clear"], questions=[])
-    app = build_graph(llm_factory=lambda _r: _LLMStub(handlers), jobs_client=client)
+    app = build_graph(llm_factory=lambda _r: _LLMStub(handlers), jobs_client=client, enable_plan_approval=False)
     out = app.invoke({"raw_request": "Data Analyst, Austin"}, {"configurable": {"thread_id": "t-timeout"}})
     brief = MarketBrief.model_validate(out["brief"])
     assert brief.hiring_outlook.label in ("Favourable", "Competitive", "Hard to fill")

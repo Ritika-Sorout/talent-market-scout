@@ -70,7 +70,7 @@ def test_clear_request_skips_clarification():
         RelevanceBatch: _rel_verdicts,
     }
     jobs = _JobsStub()
-    app = build_graph(llm_factory=lambda _r: _LLMStub(responses, "Data Analyst"), jobs_client=jobs)
+    app = build_graph(llm_factory=lambda _r: _LLMStub(responses, "Data Analyst"), jobs_client=jobs, enable_plan_approval=False)
     out = app.invoke({"raw_request": "Data Analyst, Bangalore"}, {"configurable": {"thread_id": "t-clear"}})
     assert "__interrupt__" not in out
     assert out["clarification_qa"] == []
@@ -86,7 +86,7 @@ def test_ambiguous_request_triggers_interrupt():
         ),
     }
     jobs = _JobsStub()
-    app = build_graph(llm_factory=lambda _r: _LLMStub(responses, "Engineer"), jobs_client=jobs)
+    app = build_graph(llm_factory=lambda _r: _LLMStub(responses, "Engineer"), jobs_client=jobs, enable_plan_approval=False)
     out = app.invoke({"raw_request": "Engineer, Texas"}, {"configurable": {"thread_id": "t-ambig"}})
     assert "__interrupt__" in out
     assert 1 <= len(out["__interrupt__"][0].value["questions"]) <= 3
@@ -106,7 +106,7 @@ def test_resume_continues_same_thread_and_different_thread_does_not():
         RelevanceBatch: _rel_verdicts,
     }
     jobs = _JobsStub()
-    app = build_graph(llm_factory=lambda _r: _LLMStub(responses, "Software Engineer"), jobs_client=jobs)
+    app = build_graph(llm_factory=lambda _r: _LLMStub(responses, "Software Engineer"), jobs_client=jobs, enable_plan_approval=False)
 
     cfg_a = {"configurable": {"thread_id": "thread-A"}}
     paused = app.invoke({"raw_request": "Engineer, Texas"}, cfg_a)

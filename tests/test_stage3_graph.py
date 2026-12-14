@@ -93,7 +93,7 @@ def test_over_200_postings_batched_via_send_and_produces_brief():
         ),
     }
 
-    app = build_graph(llm_factory=lambda _r: _LLMStub(handlers), jobs_client=_LargeJobsStub(230))
+    app = build_graph(llm_factory=lambda _r: _LLMStub(handlers), jobs_client=_LargeJobsStub(230), enable_plan_approval=False)
     out = app.invoke({"raw_request": "Data Analyst, Bangalore"}, {"configurable": {"thread_id": "t-230"}})
     assert len(batch_calls) == 5  # ceil(230 / 50) == 5 parallel Send workers
     assert out["stats"]["counts"]["analysed"] == 230
@@ -133,7 +133,7 @@ def test_ungrounded_brief_triggers_retry_and_fallback():
         BatchSkillsOutput: _skills,
         BriefNarrative: _bad_brief,
     }
-    app = build_graph(llm_factory=lambda _r: _LLMStub(handlers), jobs_client=_LargeJobsStub(20))
+    app = build_graph(llm_factory=lambda _r: _LLMStub(handlers), jobs_client=_LargeJobsStub(20), enable_plan_approval=False)
     out = app.invoke({"raw_request": "Data Analyst, Bangalore"}, {"configurable": {"thread_id": "t-guard"}})
     assert len(brief_attempts) == 3  # 1 + 2 retries, then deterministic fallback
     assert "999999" not in out["markdown"]

@@ -48,7 +48,7 @@ def test_unmapped_market_after_clarification_skips_fetch_and_reports_limitation(
             outlook_reason="Unmapped market; 0 postings analysed.",
         ),
     }
-    app = build_graph(llm_factory=lambda _r: _LLM(handlers), jobs_client=_FailIfCalledJobs())
+    app = build_graph(llm_factory=lambda _r: _LLM(handlers), jobs_client=_FailIfCalledJobs(), enable_plan_approval=False)
     cfg = {"configurable": {"thread_id": "t-unmapped"}}
     paused = app.invoke({"raw_request": "asdfgh, nowhere"}, cfg)
     assert "__interrupt__" in paused
