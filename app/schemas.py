@@ -108,12 +108,19 @@ class SalaryBand(BaseModel):
     currency: str | None = None
     period: Literal["annual"] | None = None
     basis: str
+    has_band: bool = False
+    p25: float | None = None
+    p75: float | None = None
+    median: float | None = None
+    n_disclosed: int = 0
+    bar_pct: dict[str, float] | None = None
 
 
 class Recommendations(BaseModel):
     job_title: str
     salary_band: SalaryBand
     top_skills: list[str] = Field(default_factory=list, max_length=8)
+    top_skill_stats: list[dict[str, Any]] = Field(default_factory=list, max_length=8)
 
 
 class HiringOutlook(BaseModel):

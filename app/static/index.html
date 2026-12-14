@@ -249,9 +249,13 @@
       const outlookClass = b.hiring_outlook.label.startsWith("Hard") ? "Hard" : b.hiring_outlook.label;
       const band = b.recommendations.salary_band;
       let salHtml = `<div class="muted">Insufficient disclosed pay data (${esc(band.basis)})</div>`;
-      if (band.low !== null && band.high !== null) {
-        salHtml = `<div><strong>${Math.round(band.low).toLocaleString()} – ${Math.round(band.high).toLocaleString()} ${esc(band.currency)}</strong> / year <span class="muted">(${esc(band.basis)})</span></div>
-          <div class="sal-track"><div class="sal-iqr" style="left:15%; width:70%;"></div><div class="sal-med" style="left:50%;"></div></div>`;
+      if (band.has_band && band.low !== null && band.high !== null) {
+        const trackHtml = band.bar_pct
+          ? `<div class="sal-track"><div class="sal-iqr" style="left:${band.bar_pct.iqr_left}%; width:${band.bar_pct.iqr_width}%;"></div><div class="sal-med" style="left:${band.bar_pct.med_left}%;"></div></div>`
+          : "";
+        salHtml = `<div><strong>${Math.round(band.low).toLocaleString()} – ${Math.round(band.high).toLocaleString()} ${esc(band.currency)}</strong> / year <span class="muted">(${esc(band.basis)})</span></div>${trackHtml}`;
+      } else if (band.low !== null && band.high !== null) {
+        salHtml = `<div><strong>${Math.round(band.low).toLocaleString()} ${esc(band.currency)}</strong> / year <span class="muted">(${esc(band.basis)})</span></div>`;
       }
       const insightsHtml = b.insights.map((ins) => {
         const evList = (ins.evidence || []).map((e) => {
@@ -264,9 +268,15 @@
           <div style="margin-top:4px;">${esc(ins.statement)}</div>${drawer}</div>`;
       }).join("");
 
-      const skills = b.recommendations.top_skills || [];
-      const skillsHtml = skills.length
-        ? skills.map((s, idx) => `<div style="margin-bottom:8px;"><div class="row" style="justify-content:space-between;"><span>${esc(s)}</span></div><div class="bar-track"><div class="bar-fill" style="width:${Math.max(20, 100 - idx * 10)}%;"></div></div></div>`).join("")
+      const skillStats = (b.recommendations.top_skill_stats && b.recommendations.top_skill_stats.length)
+        ? b.recommendations.top_skill_stats
+        : (b.recommendations.top_skills || []).map((s) => ({ skill: s, count: null, share_pct: null, bar_width_pct: null }));
+      const skillsHtml = skillStats.length
+        ? skillStats.map((s) => {
+            const labelRight = s.count !== null ? `<span class="muted">${s.count} &middot; ${s.share_pct}%</span>` : "";
+            const widthPct = s.bar_width_pct !== null ? s.bar_width_pct : 0;
+            return `<div style="margin-bottom:8px;"><div class="row" style="justify-content:space-between;"><span>${esc(s.skill)}</span>${labelRight}</div><div class="bar-track"><div class="bar-fill" style="width:${widthPct}%;"></div></div></div>`;
+          }).join("")
         : `<div class="muted">No skills extracted from snippets.</div>`;
 
       const ms = b.market_snapshot;

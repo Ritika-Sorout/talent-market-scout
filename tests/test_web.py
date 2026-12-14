@@ -47,9 +47,18 @@ class _LLM:
 class _JobsStub:
     def search(self, **kw):
         postings = [
-            {"id": f"p{i}", "title": kw["what"], "company": f"Co{i}", "location": "Austin",
-             "description": "Python SQL remote", "salary_min": 120000, "salary_max": 140000,
-             "salary_is_predicted": False, "created": "2026-12-10T00:00:00Z", "redirect_url": f"https://example.com/{i}"}
+            {
+                "id": f"p{i}",
+                "title": kw["what"],
+                "company": f"Co{i}",
+                "location": "Austin",
+                "description": "Python SQL remote",
+                "salary_min": 110000 if i < 4 else (150000 if i >= 12 else 130000),
+                "salary_max": 110000 if i < 4 else (150000 if i >= 12 else 130000),
+                "salary_is_predicted": False,
+                "created": "2026-12-10T00:00:00Z",
+                "redirect_url": f"https://example.com/{i}",
+            }
             for i in range(16)
         ]
         return {"status": "ok", "count": 16, "postings": postings, "log": {"status": 200, "count": 16}}
@@ -118,7 +127,19 @@ def test_web_sse_two_pauses_memory_and_brief():
     r3 = client.post("/api/resume", json={"thread_id": tid, "resume": {"action": "approve"}})
     ev3 = _parse_sse(r3.text)
     comp = [d for e, d in ev3 if e == "complete"][0]
-    MarketBrief.model_validate(comp["brief"])
+    brief = MarketBrief.model_validate(comp["brief"])
+    assert brief.recommendations.salary_band.has_band is True
+    assert brief.recommendations.salary_band.p25 is not None
+    assert brief.recommendations.salary_band.p75 is not None
+    assert brief.recommendations.salary_band.bar_pct is not None
+    assert len(brief.recommendations.top_skill_stats) >= 1
+    assert brief.recommendations.top_skill_stats[0]["bar_width_pct"] == 100.0
+    assert comp["stats"] is not None
+
+    html = client.get("/").text
+    assert "bar_width_pct" in html
+    assert "band.has_band" in html
+    assert "left:15%; width:70%;" not in html
 
     mem = client.get("/api/memory").json()
     assert mem["preferences"]["default_country"] == "us"

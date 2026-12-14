@@ -105,6 +105,7 @@ def create_app(
                     {
                         "thread_id": thread_id,
                         "brief": vals.get("brief"),
+                        "stats": vals.get("stats"),
                         "markdown": vals.get("markdown", ""),
                         "errors": vals.get("errors", []),
                         "limitations": vals.get("limitations", []),

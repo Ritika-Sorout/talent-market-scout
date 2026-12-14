@@ -171,8 +171,23 @@ def assemble_market_brief(
         currency=comp["currency"],
         period=comp["period"],
         basis=basis,
+        has_band=bool(comp.get("has_band")),
+        p25=comp.get("p25"),
+        p75=comp.get("p75"),
+        median=comp.get("median"),
+        n_disclosed=comp["n_disclosed"],
+        bar_pct=comp.get("bar_pct"),
     )
     top_skills = [s["skill"] for s in skills["top_skills"][:8]]
+    top_skill_stats = [
+        {
+            "skill": s["skill"],
+            "count": s["count"],
+            "share_pct": s.get("share_pct", round(s.get("share", 0.0) * 100, 1)),
+            "bar_width_pct": s.get("bar_width_pct", 0.0),
+        }
+        for s in skills["top_skills"][:8]
+    ]
 
     return MarketBrief(
         summary=narrative.summary,
@@ -181,6 +196,7 @@ def assemble_market_brief(
             job_title=narrative.recommended_job_title,
             salary_band=salary_band,
             top_skills=top_skills,
+            top_skill_stats=top_skill_stats,
         ),
         hiring_outlook=HiringOutlook(
             label=stats["outlook"]["label"],

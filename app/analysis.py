@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Any
 
-from app.config import MAX_AGE_DAYS
+from app.config import MAX_AGE_DAYS, MIN_DISCLOSED
 from app.utils import normalise_company, normalise_text, parse_utc_datetime
 
 _STOPWORDS = {"and", "or", "the", "of", "for", "in", "at", "to", "a", "an", "with"}
@@ -199,11 +199,14 @@ def merge_batch_skills(batch_results: list[dict[str, Any]]) -> dict[str, Any]:
             counter[s] += 1
 
     n_analysed = len(skills_by_posting)
+    max_count = max(counter.values(), default=0)
     top_skills = [
         {
             "skill": skill,
             "count": count,
             "share": (count / n_analysed) if n_analysed else 0.0,
+            "share_pct": round(count / n_analysed * 100, 1) if n_analysed else 0.0,
+            "bar_width_pct": round(count / max_count * 100, 1) if max_count else 0.0,
         }
         for skill, count in sorted(counter.items(), key=lambda kv: (-kv[1], kv[0]))
     ]
@@ -336,9 +339,29 @@ def compute_compensation_stats(postings: list[dict[str, Any]], country: str | No
         median = statistics.median(disclosed_values)
         s_min = disclosed_values[0]
         s_max = disclosed_values[-1]
-    if n_disc >= 5:
+    if n_disc >= MIN_DISCLOSED:
         q1, _m, q3 = statistics.quantiles(disclosed_values, n=4, method="inclusive")
         iqr = q3 - q1
+
+    has_band = n_disc >= MIN_DISCLOSED
+    p25 = q1
+    p75 = q3
+    bar_pct = None
+    if (
+        has_band
+        and s_min is not None
+        and s_max is not None
+        and s_max > s_min
+        and p25 is not None
+        and p75 is not None
+        and median is not None
+    ):
+        span = s_max - s_min
+        bar_pct = {
+            "iqr_left": round((p25 - s_min) / span * 100, 1),
+            "iqr_width": round((p75 - p25) / span * 100, 1),
+            "med_left": round((median - s_min) / span * 100, 1),
+        }
 
     return {
         "currency": currency,
@@ -360,7 +383,11 @@ def compute_compensation_stats(postings: list[dict[str, Any]], country: str | No
         "median": median,
         "q1": q1,
         "q3": q3,
+        "p25": p25,
+        "p75": p75,
         "iqr": iqr,
+        "has_band": has_band,
+        "bar_pct": bar_pct,
     }
 
 
