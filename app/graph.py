@@ -15,6 +15,10 @@ def route_after_clarity(state: AgentState) -> str:
     return "plan_search" if (state.get("clarity") or {}).get("is_clear") else "clarify"
 
 
+def route_after_merge(state: AgentState) -> str:
+    return "unmapped" if (state.get("request") or {}).get("unmapped_market") else "plan_search"
+
+
 def route_after_validate(state: AgentState) -> str:
     if state.get("relevant_count", 0) >= MIN_RELEVANT:
         return "analyse"
@@ -51,7 +55,7 @@ def build_graph(
         {"clarify": "clarify", "plan_search": "plan_search"},
     )
     graph.add_edge("clarify", "merge_answers")
-    graph.add_edge("merge_answers", "plan_search")
+    graph.add_conditional_edges("merge_answers", route_after_merge, {"plan_search": "plan_search", "unmapped": "compute_stats"})
     graph.add_edge("plan_search", "fetch_postings")
     graph.add_edge("fetch_postings", "dedupe_and_validate")
     graph.add_conditional_edges(

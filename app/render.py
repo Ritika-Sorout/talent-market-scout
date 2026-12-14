@@ -82,9 +82,9 @@ def build_deterministic_narrative(request: dict[str, Any], stats: dict[str, Any]
         )
 
     pay_stmt = (
-        f"{n_disc} of {n_rel} postings disclose annual {comp.get('currency')} salary (median {comp['median']:,.0f})."
+        f"{n_disc} of {n_rel} postings disclose annual {(comp.get('currency') or 'local currency')} salary (median {comp['median']:,.0f})."
         if comp.get("median") is not None
-        else f"0 of {n_rel} postings provide usable employer-disclosed {comp.get('currency')} annual salary (predicted values excluded)."
+        else f"0 of {n_rel} postings provide usable employer-disclosed {(comp.get('currency') or 'local currency')} annual salary (predicted values excluded)."
     )
     demand_stmt = (
         f"Found {n_rel} relevant postings from {demand.get('distinct_employers', 0)} employers; "
@@ -205,7 +205,7 @@ def to_markdown(b: MarketBrief) -> str:
     band = r.salary_band
     out += ["", "## Recommendations", f"- **Suggested job title:** {r.job_title}"]
     if band.low is not None and band.high is not None:
-        out.append(f"- **Salary band:** {band.low:,.0f}-{band.high:,.0f} {band.currency} per {band.period} ({band.basis})")
+        out.append(f"- **Salary band:** {band.low:,.0f}-{band.high:,.0f} {band.currency} per year ({band.basis})")
     else:
         out.append(f"- **Salary band:** insufficient disclosed pay data ({band.basis})")
     out.append(f"- **Lead the job description with:** {', '.join(r.top_skills) or 'n/a'}")

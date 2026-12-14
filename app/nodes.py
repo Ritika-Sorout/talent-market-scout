@@ -160,16 +160,22 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
             data = dict(req)
             assumptions = [f"merge_answers fallback used: {exc}"]
 
-        if not data.get("country") or data["country"].strip().lower() not in ALLOWED_COUNTRIES:
-            data["country"] = "us"
-            assumptions.append("Defaulted country to 'us' because location remained unmapped after clarification.")
+        limitations: list[str] = []
+        raw_c = (data.get("country") or "").strip().lower()
+        if raw_c not in ALLOWED_COUNTRIES:
+            data["country"] = None
+            data["unmapped_market"] = True
+            limitations.append(
+                f"Location did not resolve to a supported Adzuna country ({ ', '.join(ALLOWED_COUNTRIES) }); skipped search rather than guessing a market."
+            )
         else:
-            data["country"] = data["country"].strip().lower()
-        return {"request": data, "assumptions": assumptions}
+            data["country"] = raw_c
+            data["unmapped_market"] = False
+        return {"request": data, "assumptions": assumptions, "limitations": limitations}
 
     def plan_search(state: AgentState) -> dict[str, Any]:
         req = state.get("request") or {}
-        forced_country = req.get("country") if req.get("country") in ALLOWED_COUNTRIES else "gb"
+        forced_country = None if req.get("unmapped_market") else (req.get("country") if req.get("country") in ALLOWED_COUNTRIES else "gb")
         prompt = PLAN_SEARCH_V1.format(request_json=json.dumps(req), allowed_countries=ALLOWED_COUNTRIES)
         try:
             plan = llm_factory("plan_search").with_structured_output(SearchPlan).invoke(prompt)
@@ -360,7 +366,7 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
         raw_postings = state.get("raw_postings") or []
         postings = state.get("postings") or []
         req = state.get("request") or {}
-        country = req.get("country") if req.get("country") in ALLOWED_COUNTRIES else "gb"
+        country = None if req.get("unmapped_market") else (req.get("country") if req.get("country") in ALLOWED_COUNTRIES else "gb")
         retry_count = int(state.get("retry_count", 0))
         relevant_count = len(postings)
         retries_exhausted = relevant_count < MIN_RELEVANT and retry_count >= MAX_RETRIES

@@ -258,17 +258,17 @@ def compute_demand_stats(
         "n_unknown_dates": n_unknown,
         "n_within_7d": n_7d,
         "n_within_30d": n_30d,
-        "share_7d": (n_7d / n_known) if n_known else None,
-        "share_30d": (n_30d / n_known) if n_known else None,
-        "median_age_days": statistics.median(ages) if ages else None,
+        "share_7d": round(n_7d / n_known, 3) if n_known else None,
+        "share_30d": round(n_30d / n_known, 3) if n_known else None,
+        "median_age_days": round(statistics.median(ages), 1) if ages else None,
         "distinct_employers": len(employers),
-        "employer_diversity": (len(employers) / n_rel) if n_rel else 0.0,
+        "employer_diversity": round(len(employers) / n_rel, 3) if n_rel else 0.0,
         "top_employers": top_employers,
     }
 
 
-def compute_compensation_stats(postings: list[dict[str, Any]], country: str) -> dict[str, Any]:
-    currency = COUNTRY_CURRENCY.get(country, "USD")
+def compute_compensation_stats(postings: list[dict[str, Any]], country: str | None) -> dict[str, Any]:
+    currency = COUNTRY_CURRENCY.get(country) if country else None
     hourly_floor = HOURLY_FLOOR_BY_CURRENCY.get(currency, 1000.0)
 
     disclosed_values: list[float] = []
@@ -316,10 +316,10 @@ def compute_compensation_stats(postings: list[dict[str, Any]], country: str) -> 
 
     return {
         "currency": currency,
-        "period": "annual",
+        "period": "annual" if currency else None,
         "n_relevant": n_rel,
         "n_disclosed": n_disc,
-        "disclosure_share": (n_disc / n_rel) if n_rel else 0.0,
+        "disclosure_share": round(n_disc / n_rel, 3) if n_rel else 0.0,
         "n_predicted_excluded": n_predicted_excluded,
         "n_hourly_excluded": n_hourly_excluded,
         "n_mixed_currency_excluded": n_mixed_currency_excluded,

@@ -1,11 +1,23 @@
 import hashlib
+import json
 import json as _json
 import os
 import time
 from pathlib import Path
 from typing import Any
 import httpx
-from app.config import ADZUNA_CACHE_DIR, ADZUNA_CACHE_TTL_S, REQUEST_TIMEOUT_S
+from langchain_core.tools import tool
+from pydantic import ValidationError
+from app.config import (
+    ADZUNA_CACHE_DIR,
+    ADZUNA_CACHE_TTL_S,
+    ALLOWED_COUNTRIES,
+    MAX_DAYS_OLD_LIMIT,
+    MAX_PAGE,
+    MAX_RESULTS_PER_PAGE,
+    REQUEST_TIMEOUT_S,
+)
+from app.schemas import SearchJobsArgs
 
 
 def normalise_posting(raw: dict[str, Any]) -> dict[str, Any]:
@@ -165,11 +177,6 @@ class AdzunaClient:
                 }
 
 
-import json
-from langchain_core.tools import tool
-from pydantic import ValidationError
-from app.config import ALLOWED_COUNTRIES, MAX_DAYS_OLD_LIMIT, MAX_PAGE, MAX_RESULTS_PER_PAGE
-from app.schemas import SearchJobsArgs
 
 
 def validate_search_args(
