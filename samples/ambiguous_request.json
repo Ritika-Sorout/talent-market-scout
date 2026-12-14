@@ -1,0 +1,87 @@
+{
+  "summary": "The talent market for Software engineer in Austin, Texas features 49 relevant postings across 27 distinct employers. Compensation is based on 6 disclosed salaries out of 49 relevant listings, with 43 predicted salaries excluded from disclosed pay stats.",
+  "insights": [
+    {
+      "id": "demand",
+      "dimension": "demand",
+      "statement": "Posting volume shows 49 relevant postings from 27 distinct employers, representing demand evidence rather than talent supply.",
+      "confidence": "High",
+      "n_postings": 49
+    },
+    {
+      "id": "compensation",
+      "dimension": "compensation",
+      "statement": "Disclosed pay statistics are derived from 6 disclosed salaries, excluding 43 Adzuna-predicted salaries, with a median salary of 181500.0 USD and Q1 to Q3 ranging from 156250.0 to 197000.0 USD.",
+      "confidence": "Low",
+      "n_postings": 6
+    },
+    {
+      "id": "skills",
+      "dimension": "skills",
+      "statement": "Skill counts reflect snippet-visible skills only as Adzuna descriptions are often snippets, with Java appearing in 3 out of 49 analysed postings.",
+      "confidence": "Medium",
+      "n_postings": 49
+    }
+  ],
+  "recommendations": {
+    "job_title": "Software engineer",
+    "salary_band": {
+      "low": 156250.0,
+      "high": 197000.0,
+      "currency": "USD",
+      "period": "annual",
+      "basis": "IQR of 6 employer-disclosed salaries"
+    },
+    "top_skills": [
+      "Java",
+      "API",
+      "C++",
+      "Lucene",
+      "Algorithms",
+      "C",
+      "CI/CD",
+      "Data Structure"
+    ]
+  },
+  "hiring_outlook": {
+    "label": "Favourable",
+    "reason": "The market outlook is Favourable due to fresh demand signals with 27 postings within 7 days out of 49 total relevant listings."
+  },
+  "run_notes": {
+    "clarification": [
+      {
+        "question": "What specific type of engineer are you looking for, such as Software Engineer or Civil Engineer?",
+        "answer": "Software engineer"
+      },
+      {
+        "question": "Which city or region in Texas would you like to target?",
+        "answer": "austin,Texas"
+      }
+    ],
+    "postings_retrieved": 50,
+    "postings_after_dedupe": 49,
+    "postings_relevant": 49,
+    "postings_analysed": 49,
+    "retries": 0,
+    "cache_hits": 0,
+    "errors": [],
+    "assumptions": [
+      "Refined role from Engineer to Software engineer based on clarification",
+      "Refined location from Texas to Austin, Texas based on clarification",
+      "Excluded 43 Adzuna-predicted salaries from disclosed pay stats."
+    ],
+    "limitations": [
+      "Adzuna descriptions are often snippets; skill counts reflect snippet-visible skills only."
+    ],
+    "prompt_versions": {
+      "intake": "v1",
+      "clarity": "v1",
+      "merge_answers": "v1",
+      "plan_search": "v1",
+      "fetch_tool": "v1",
+      "relevance": "v1",
+      "skills_batch": "v1",
+      "write_brief": "v1"
+    }
+  }
+}

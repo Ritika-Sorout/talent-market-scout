@@ -1,0 +1,76 @@
+{
+  "summary": "The talent market for Data Analyst positions in Bangalore features 46 relevant postings from 41 distinct employers. Compensation data shows a median annual salary of 1525000 INR based on 4 disclosed postings.",
+  "insights": [
+    {
+      "id": "demand",
+      "dimension": "demand",
+      "statement": "Demand is evidenced by 46 relevant postings from 41 distinct employers, with 18 postings within 7 days and all 46 postings within 30 days. Posting volume represents demand evidence and not talent supply.",
+      "confidence": "High",
+      "n_postings": 46
+    },
+    {
+      "id": "compensation",
+      "dimension": "compensation",
+      "statement": "Compensation metrics rely on 4 disclosed postings out of 46 relevant roles, showing a minimum of 600000 INR, a maximum of 1950000 INR, and a median annual salary of 1525000 INR in INR, with predicted salaries excluded from disclosed pay.",
+      "confidence": "Low",
+      "n_postings": 4
+    },
+    {
+      "id": "skills",
+      "dimension": "skills",
+      "statement": "Skill analysis across 46 analysed postings highlights Data Analytics in 6 postings and AI in 4 postings, noting that Adzuna descriptions are often snippets and skill counts reflect snippet-visible skills only.",
+      "confidence": "Medium",
+      "n_postings": 46
+    }
+  ],
+  "recommendations": {
+    "job_title": "Data Analyst",
+    "salary_band": {
+      "low": 600000.0,
+      "high": 1950000.0,
+      "currency": "INR",
+      "period": "annual",
+      "basis": "range of 4 employer-disclosed salaries"
+    },
+    "top_skills": [
+      "Data Analytics",
+      "AI",
+      "Application Development",
+      "Business Intelligence",
+      "SQL",
+      "Automation",
+      "Azure",
+      "Credit Risk"
+    ]
+  },
+  "hiring_outlook": {
+    "label": "Competitive",
+    "reason": "The market is competitive, driven by high employer diversity of 0.8913043478260869 and fresh demand with 100 percent of postings within 30 days."
+  },
+  "run_notes": {
+    "clarification": [],
+    "postings_retrieved": 50,
+    "postings_after_dedupe": 49,
+    "postings_relevant": 46,
+    "postings_analysed": 46,
+    "retries": 0,
+    "cache_hits": 0,
+    "errors": [],
+    "assumptions": [
+      "Treated 3 'unsure' postings conservatively as not relevant."
+    ],
+    "limitations": [
+      "Adzuna descriptions are often snippets; skill counts reflect snippet-visible skills only."
+    ],
+    "prompt_versions": {
+      "intake": "v1",
+      "clarity": "v1",
+      "merge_answers": "v1",
+      "plan_search": "v1",
+      "fetch_tool": "v1",
+      "relevance": "v1",
+      "skills_batch": "v1",
+      "write_brief": "v1"
+    }
+  }
+}
