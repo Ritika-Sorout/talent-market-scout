@@ -53,7 +53,7 @@ INPUT: <plan>{plan_json}</plan> <max_calls>{max_calls}</max_calls>
 OUTPUT: One or more search_jobs tool calls (up to max_calls), then a brief done message once results are returned.
 RULES:
 - Use ONLY country='{country}', page between 1 and {max_page}, results_per_page <= {max_rpp}, and max_days_old <= {max_days}.
-- Cover the title_variants in <plan>; use page=1 first.
+- Prefer ONE call: primary title variant, page=1, results_per_page=50. Issue a second call only if the first returns far fewer than target_n.
 - Never invent tool names or parameters outside SearchJobsArgs.
 FAILURE: If a tool call returns an error, adjust arguments if invalid or stop and report briefly."""
 

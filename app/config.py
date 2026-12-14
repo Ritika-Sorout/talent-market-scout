@@ -25,7 +25,7 @@ MAX_PAGE = 5
 MAX_RESULTS_PER_PAGE = 50
 MAX_DAYS_OLD_LIMIT = 90
 REQUEST_TIMEOUT_S = 15.0
-MAX_TOOL_CALLS_PER_NODE = 6
+MAX_TOOL_CALLS_PER_NODE = 2
 MAX_AGE_DAYS = 60
 
 
@@ -39,3 +39,6 @@ def require_env() -> None:
             f"Missing required environment variables: {', '.join(missing)}. "
             "Copy .env.example to .env and fill them in."
         )
+
+ADZUNA_CACHE_DIR = os.getenv("ADZUNA_CACHE_DIR", ".cache/adzuna")
+ADZUNA_CACHE_TTL_S = 24 * 60 * 60
