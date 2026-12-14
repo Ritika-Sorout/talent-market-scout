@@ -158,6 +158,14 @@ class QA(BaseModel):
     answer: str
 
 
+class ExcludedPosting(BaseModel):
+    id: str = ""
+    title: str = ""
+    company: str = ""
+    reason: str
+    redirect_url: str | None = None
+
+
 class RunNotes(BaseModel):
     clarification: list[QA] = Field(default_factory=list)
     total_matches: int = 0
@@ -165,6 +173,8 @@ class RunNotes(BaseModel):
     postings_after_dedupe: int = 0
     postings_relevant: int = 0
     postings_analysed: int = 0
+    excluded_count: int = 0
+    excluded_postings: list[ExcludedPosting] = Field(default_factory=list)
     retries: int = 0
     cache_hits: int = 0
     errors: list[str] = Field(default_factory=list)

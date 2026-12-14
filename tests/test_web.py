@@ -147,6 +147,7 @@ def test_web_sse_two_pauses_memory_and_brief():
     assert "avg_snippet_chars" in html
     assert "skill_alias_table" in html
     assert "LPA" in html
+    assert "excluded_postings" in html
 
     mem = client.get("/api/memory").json()
     assert mem["preferences"]["default_country"] == "us"

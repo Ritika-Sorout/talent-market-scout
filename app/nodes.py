@@ -10,6 +10,7 @@ from app.analysis import (
     compute_all_stats,
     dedupe_and_clean_postings,
     prefilter_by_title,
+    prefilter_with_reasons,
 )
 from app.config import (
     ALLOWED_COUNTRIES,
@@ -583,6 +584,24 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
         relevant_count = len(postings)
         retries_exhausted = relevant_count < MIN_RELEVANT and retry_count >= MAX_RETRIES
         cleaned = dedupe_and_clean_postings(raw_postings)
+        plan = state.get("search_plan") or {}
+        target_role = req.get("role") or state.get("raw_request", "")
+        terms = list({target_role, *(plan.get("title_variants") or [])})
+        candidates, dropped_prefilter_items = prefilter_with_reasons(cleaned["postings"], terms)
+        relevant_ids = {str(p.get("id") or "") for p in postings if p.get("id")}
+        relevance_excluded = [
+            {
+                "id": str(p.get("id") or ""),
+                "title": str(p.get("title") or "(untitled)"),
+                "company": str(p.get("company") or ""),
+                "reason": "relevance filter (not relevant or unsure)",
+                "redirect_url": p.get("redirect_url"),
+            }
+            for p in candidates
+            if str(p.get("id") or "") not in relevant_ids
+        ]
+        all_excluded = list(cleaned.get("excluded") or []) + dropped_prefilter_items + relevance_excluded
+
         fetch_log = state.get("fetch_log") or []
         total_matches = 0
         ok_logs = [e for e in fetch_log if isinstance(e, dict) and e.get("status") == 200]
@@ -606,6 +625,7 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
             n_after_dedupe=len(cleaned["postings"]),
             total_matches=total_matches,
         )
+        stats["excluded"] = {"count": len(all_excluded), "items": all_excluded[:50]}
         limitations: list[str] = []
         assumptions: list[str] = []
         failed_b = stats["skills"]["failed_batches"]

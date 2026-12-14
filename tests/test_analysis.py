@@ -127,3 +127,28 @@ def test_skill_shares_over_desc_threshold_avg_snippet_and_low_cap():
     assert sk["aliases_applied"] == {"postgres": "PostgreSQL", "py": "Python", "sql": "SQL"}
     assert stats["confidence"]["skills"] == "Low"
     assert assign_confidence(n_relevant=100, n_disclosed=50, has_iqr=True, n_with_description=100, retry_count=0, retries_exhausted=False, snippets_only=True)["skills"] == "Low"
+
+
+def test_excluded_postings_collects_reasons_across_dedupe_and_prefilter():
+    from datetime import datetime, timezone
+    from app.analysis import dedupe_and_clean_postings, prefilter_with_reasons
+
+    now = datetime(2026, 12, 14, tzinfo=timezone.utc)
+    raw = [
+        {"id": "1", "title": "Data Analyst", "company": "Acme", "location": "Bangalore", "description": "SQL Python", "created": "2026-12-10T00:00:00Z"},
+        {"id": "1", "title": "Data Analyst", "company": "Acme", "location": "Bangalore", "description": "SQL Python", "created": "2026-12-09T00:00:00Z"},
+        {"id": "2", "title": "Old Role", "company": "Old Co", "location": "Bangalore", "created": "2025-01-01T00:00:00Z"},
+        {"id": "", "title": ""},
+        {"id": "3", "title": "Delivery Driver", "company": "Logistics", "location": "Bangalore", "description": "Van license required", "created": "2026-12-12T00:00:00Z"},
+    ]
+    cleaned = dedupe_and_clean_postings(raw, max_age_days=60, now=now)
+    reasons_c = {e["reason"] for e in cleaned["excluded"]}
+    assert any("duplicate id" in r for r in reasons_c)
+    assert any("outdated" in r for r in reasons_c)
+    assert any("malformed" in r for r in reasons_c)
+
+    kept, dropped = prefilter_with_reasons(cleaned["postings"], ["Data Analyst"])
+    assert [p["id"] for p in kept] == ["1"]
+    assert len(dropped) == 1
+    assert dropped[0]["id"] == "3"
+    assert dropped[0]["reason"] == "unrelated title/snippet prefilter"

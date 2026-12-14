@@ -5,6 +5,7 @@ from app.schemas import (
     BriefNarrative,
     DemandLevel,
     EvidenceItem,
+    ExcludedPosting,
     Insight,
     MarketBrief,
     MarketSnapshot,
@@ -406,6 +407,8 @@ def assemble_market_brief(
             postings_after_dedupe=counts["after_dedupe"],
             postings_relevant=counts["relevant"],
             postings_analysed=counts["analysed"],
+            excluded_count=int((stats.get("excluded") or {}).get("count", 0)),
+            excluded_postings=[ExcludedPosting.model_validate(x) for x in ((stats.get("excluded") or {}).get("items") or [])],
             retries=retries,
             cache_hits=cache_hits,
             errors=list(errors),
@@ -489,5 +492,12 @@ def to_markdown(b: MarketBrief) -> str:
         out.append(f"- Clarification Q: {qa.question} -> A: {qa.answer}")
     for label, items in (("Assumption", n.assumptions), ("Limitation", n.limitations), ("Error", n.errors)):
         out += [f"- {label}: {x}" for x in items]
+    if n.excluded_postings:
+        out.append(f"- <details><summary>Excluded postings ({n.excluded_count or len(n.excluded_postings)})</summary>")
+        for ex in n.excluded_postings:
+            co = f" — {ex.company}" if ex.company else ""
+            link = f" ([link]({ex.redirect_url}))" if ex.redirect_url else ""
+            out.append(f"  - {ex.title}{co}: {ex.reason}{link}")
+        out.append("  </details>")
     out += ["", "_Job data: Adzuna_"]
     return "\n".join(out) + "\n"

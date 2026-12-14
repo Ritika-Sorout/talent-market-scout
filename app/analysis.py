@@ -37,6 +37,16 @@ def dedupe_and_clean_postings(
     n_malformed = 0
     n_outdated = 0
     n_dupes = 0
+    excluded: list[dict[str, Any]] = []
+
+    def _mk_excluded(row: dict[str, Any], reason: str) -> dict[str, Any]:
+        return {
+            "id": str(row.get("id") or ""),
+            "title": str(row.get("title") or "(untitled)"),
+            "company": str(row.get("company") or ""),
+            "reason": reason,
+            "redirect_url": row.get("redirect_url"),
+        }
 
     by_id: dict[str, tuple[dict[str, Any], datetime | None]] = {}
     no_id_items: list[tuple[dict[str, Any], datetime | None]] = []
@@ -44,17 +54,20 @@ def dedupe_and_clean_postings(
     for row in raw_postings:
         if not isinstance(row, dict):
             n_malformed += 1
+            excluded.append({"id": "", "title": "(non-dict entry)", "company": "", "reason": "malformed entry", "redirect_url": None})
             continue
         title = str(row.get("title") or "").strip()
         pid = str(row.get("id") or "").strip()
         url = str(row.get("redirect_url") or "").strip()
         if not title or (not pid and not url):
             n_malformed += 1
+            excluded.append(_mk_excluded(row, "malformed (missing id or title)"))
             continue
 
         dt = parse_utc_datetime(row.get("created"))
         if dt is not None and (ref_now - dt).days > max_age_days:
             n_outdated += 1
+            excluded.append(_mk_excluded(row, f"outdated (> {max_age_days} days)"))
             continue
 
         enriched = dict(row)
@@ -65,7 +78,10 @@ def dedupe_and_clean_postings(
             if pid in by_id:
                 n_dupes += 1
                 if _is_newer(dt, by_id[pid][1]):
+                    excluded.append(_mk_excluded(by_id[pid][0], "duplicate id (superseded)"))
                     by_id[pid] = (enriched, dt)
+                else:
+                    excluded.append(_mk_excluded(enriched, "duplicate id"))
             else:
                 by_id[pid] = (enriched, dt)
         else:
@@ -86,13 +102,17 @@ def dedupe_and_clean_postings(
         if comp_key in by_composite:
             n_dupes += 1
             if _is_newer(dt, by_composite[comp_key][1]):
+                excluded.append(_mk_excluded(by_composite[comp_key][0], "duplicate (company, title, location)"))
                 by_composite[comp_key] = (item, dt)
+            else:
+                excluded.append(_mk_excluded(item, "duplicate (company, title, location)"))
         else:
             by_composite[comp_key] = (item, dt)
 
     unique_postings.extend(item for item, _ in by_composite.values())
     return {
         "postings": unique_postings,
+        "excluded": excluded,
         "n_raw": len(raw_postings),
         "n_malformed_skipped": n_malformed,
         "n_outdated_dropped": n_outdated,
@@ -101,8 +121,10 @@ def dedupe_and_clean_postings(
     }
 
 
-def prefilter_by_title(postings: list[dict[str, Any]], query_terms: list[str]) -> tuple[list[dict[str, Any]], int]:
-    """Cheap deterministic prefilter keeping postings that share >=1 role token in title or description."""
+def prefilter_with_reasons(
+    postings: list[dict[str, Any]], query_terms: list[str]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return (kept, excluded_with_reasons) for postings sharing >=1 role token."""
     tokens = {
         t
         for term in query_terms
@@ -110,13 +132,30 @@ def prefilter_by_title(postings: list[dict[str, Any]], query_terms: list[str]) -
         if len(t) >= 2 and t not in _STOPWORDS
     }
     if not tokens:
-        return postings, 0
+        return postings, []
     kept: list[dict[str, Any]] = []
+    excluded: list[dict[str, Any]] = []
     for p in postings:
         haystack = f"{normalise_text(p.get('title'))} {normalise_text(p.get('description'))}"
         if any(tok in haystack for tok in tokens):
             kept.append(p)
-    return kept, len(postings) - len(kept)
+        else:
+            excluded.append(
+                {
+                    "id": str(p.get("id") or ""),
+                    "title": str(p.get("title") or "(untitled)"),
+                    "company": str(p.get("company") or ""),
+                    "reason": "unrelated title/snippet prefilter",
+                    "redirect_url": p.get("redirect_url"),
+                }
+            )
+    return kept, excluded
+
+
+def prefilter_by_title(postings: list[dict[str, Any]], query_terms: list[str]) -> tuple[list[dict[str, Any]], int]:
+    """Cheap deterministic prefilter keeping postings that share >=1 role token in title or description."""
+    kept, excluded = prefilter_with_reasons(postings, query_terms)
+    return kept, len(excluded)
 
 from collections import Counter
 import math

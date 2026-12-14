@@ -339,6 +339,13 @@
           <div class="muted">${rn.total_matches ?? rn.postings_retrieved} total matches, ${rn.postings_retrieved} sampled, ${rn.postings_relevant} relevant &middot; Deduped ${rn.postings_after_dedupe} &middot; Analysed ${rn.postings_analysed} &middot; Retries ${rn.retries} &middot; Cache hits ${rn.cache_hits}</div>
           ${(rn.limitations || []).map((l) => `<div class="muted">Limitation: ${esc(l)}</div>`).join("")}
           ${(rn.errors || []).map((e) => `<div class="muted" style="color:var(--err-ink);">Error: ${esc(e)}</div>`).join("")}
+          ${(rn.excluded_postings && rn.excluded_postings.length)
+            ? `<details><summary>Excluded postings (${rn.excluded_count ?? rn.excluded_postings.length})</summary><ul>${rn.excluded_postings.map((ex) => {
+                const link = ex.redirect_url ? `<a href="${esc(ex.redirect_url)}" target="_blank" rel="noreferrer">${esc(ex.title)}</a>` : esc(ex.title);
+                const co = ex.company ? " — " + esc(ex.company) : "";
+                return `<li>${link}${co} <span class="muted">(${esc(ex.reason)})</span></li>`;
+              }).join("")}</ul></details>`
+            : ""}
         </div>`;
       $("briefCard").classList.remove("hidden");
       $("dlJsonBtn").onclick = () => downloadFile("market_brief.json", JSON.stringify(b, null, 2), "application/json");

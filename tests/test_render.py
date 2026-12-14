@@ -350,3 +350,33 @@ def test_alias_table_and_avg_snippet_rendered_in_markdown():
     assert f"Avg snippet length:** {len(long_desc)} chars" in md
     assert "postgres -> PostgreSQL" in md
     assert "Skill alias / normalisation table" in md
+
+
+def test_excluded_postings_drawer_rendered_in_markdown_and_nodes():
+    stats = compute_all_stats(
+        postings=[], batch_results=[], country="in",
+        retry_count=0, retries_exhausted=False, n_raw=2, n_after_dedupe=1, total_matches=2,
+    )
+    stats["excluded"] = {
+        "count": 2,
+        "items": [
+            {"id": "x1", "title": "Delivery Driver", "company": "Fleet", "reason": "unrelated title/snippet prefilter", "redirect_url": "https://example.com/x1"},
+            {"id": "x2", "title": "Data Analyst", "company": "DupCo", "reason": "duplicate id", "redirect_url": None},
+        ],
+    }
+    brief = assemble_market_brief(
+        narrative=build_deterministic_narrative({"role": "Data Analyst", "location": "Bangalore"}, stats),
+        stats=stats,
+        clarification_qa=[],
+        retries=0,
+        cache_hits=0,
+        errors=[],
+        assumptions=[],
+        limitations=["None"],
+        prompt_versions={"write_brief": "v3"},
+    )
+    assert brief.run_notes.excluded_count == 2
+    assert len(brief.run_notes.excluded_postings) == 2
+    md = to_markdown(brief)
+    assert "<details><summary>Excluded postings (2)</summary>" in md
+    assert "Delivery Driver — Fleet: unrelated title/snippet prefilter" in md
