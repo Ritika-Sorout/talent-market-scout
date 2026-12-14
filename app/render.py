@@ -1,5 +1,6 @@
 import re
 from typing import Any
+from app.config import MIN_DISCLOSED
 from app.schemas import (
     BriefNarrative,
     EvidenceItem,
@@ -57,6 +58,32 @@ def find_ungrounded_numbers(text: str, allowed: set[float]) -> list[str]:
     return bad
 
 
+def _plural(n: int, word: str) -> str:
+    return word if n == 1 else f"{word}s"
+
+
+def _fmt_pct(num: int | float, den: int | float | None = None) -> str:
+    pct = (float(num) / float(den) * 100.0) if den else float(num) * 100.0
+    rounded = round(pct, 1)
+    text = f"{rounded:.1f}".rstrip("0").rstrip(".")
+    return f"{text}%"
+
+
+def _clean_prose_text(text: str) -> str:
+    """Normalise raw float amounts (e.g. 2550000.0), decimal ratios (0.024), and '1 postings'."""
+    def _fix_big_float(m: re.Match[str]) -> str:
+        return f"{int(m.group(1)):,}"
+
+    def _fix_ratio(m: re.Match[str]) -> str:
+        val = float(m.group(0))
+        return _fmt_pct(val)
+
+    out = re.sub(r"\b(\d{3,})\.0\b", _fix_big_float, text or "")
+    out = re.sub(r"\b0\.\d{1,3}\b", _fix_ratio, out)
+    out = re.sub(r"\b1\s+postings\b", "1 posting", out)
+    return out
+
+
 def build_deterministic_narrative(request: dict[str, Any], stats: dict[str, Any]) -> BriefNarrative:
     """Safe fallback narrative built 100% from computed stats when LLM brief generation/grounding fails."""
     role = request.get("role") or "target role"
@@ -79,20 +106,31 @@ def build_deterministic_narrative(request: dict[str, Any], stats: dict[str, Any]
         )
     else:
         summary = (
-            f"Retrieved {n_rel} relevant postings for {role} in {loc} across {demand.get('distinct_employers', 0)} distinct employers. "
-            f"Employer-disclosed salary data covers {n_disc} of {n_rel} postings, and posting volume reflects demand rather than candidate supply."
+            f"Retrieved {n_rel} relevant {_plural(n_rel, 'posting')} for {role} in {loc} across {demand.get('distinct_employers', 0)} distinct {_plural(demand.get('distinct_employers', 0), 'employer')}. "
+            f"Employer-disclosed salary data covers {n_disc} of {n_rel} {_plural(n_rel, 'posting')} ({_fmt_pct(n_disc, n_rel)}), and posting volume reflects demand rather than candidate supply."
         )
 
-    pay_stmt = (
-        f"{n_disc} of {n_rel} postings disclose annual {(comp.get('currency') or 'local currency')} salary (median {comp['median']:,.0f})."
-        if comp.get("median") is not None
-        else f"0 of {n_rel} postings provide usable employer-disclosed {(comp.get('currency') or 'local currency')} annual salary (predicted values excluded)."
-    )
+    if comp.get("median") is not None and comp.get("has_band"):
+        pay_stmt = (
+            f"{n_disc} of {n_rel} {_plural(n_rel, 'posting')} ({_fmt_pct(n_disc, n_rel)}) disclose annual "
+            f"{(comp.get('currency') or 'local currency')} salary (median {comp['median']:,.0f}, IQR {comp['p25']:,.0f}-{comp['p75']:,.0f})."
+        )
+    elif comp.get("median") is not None:
+        pay_stmt = (
+            f"Insufficient disclosure ({n_disc} of {n_rel} {_plural(n_rel, 'posting')}, {_fmt_pct(n_disc, n_rel)}) to recommend a salary band; "
+            f"predicted salaries are excluded and the single/limited disclosed median is {comp['median']:,.0f} {(comp.get('currency') or 'local currency')}."
+        )
+    else:
+        pay_stmt = (
+            f"Insufficient disclosure (0 of {n_rel} {_plural(n_rel, 'posting')}, 0%) for {(comp.get('currency') or 'local currency')} annual salary "
+            f"(predicted values excluded)."
+        )
     demand_stmt = (
-        f"Found {n_rel} relevant postings from {demand.get('distinct_employers', 0)} employers; "
-        f"{demand.get('n_within_30d', 0)} postings were created within 30 days."
+        f"Found {n_rel} relevant {_plural(n_rel, 'posting')} from {demand.get('distinct_employers', 0)} {_plural(demand.get('distinct_employers', 0), 'employer')}; "
+        f"{demand.get('n_within_30d', 0)} {_plural(demand.get('n_within_30d', 0), 'posting')} appeared within 30 days."
     )
-    skills_stmt = f"Top skills mentioned in snippets across {counts.get('analysed', 0)} analysed postings: {skills_str}."
+    n_ana = counts.get("analysed", 0)
+    skills_stmt = f"Top skills mentioned in snippets across {n_ana} analysed {_plural(n_ana, 'posting')}: {skills_str}."
 
     reason = (
         f"Heuristic label '{outlook_label}' based on {n_rel} relevant postings; volume indicates demand, not talent supply."
@@ -135,7 +173,7 @@ def assemble_market_brief(
         Insight(
             id="demand",
             dimension="demand",
-            statement=text_by_id.get("demand", ""),
+            statement=_clean_prose_text(text_by_id.get("demand", "")),
             confidence=conf["demand"],
             n_postings=counts["relevant"],
             evidence=_ev_items("demand"),
@@ -143,7 +181,7 @@ def assemble_market_brief(
         Insight(
             id="compensation",
             dimension="compensation",
-            statement=text_by_id.get("compensation", ""),
+            statement=_clean_prose_text(text_by_id.get("compensation", "")),
             confidence=conf["compensation"],
             n_postings=comp["n_disclosed"],
             evidence=_ev_items("compensation"),
@@ -151,27 +189,32 @@ def assemble_market_brief(
         Insight(
             id="skills",
             dimension="skills",
-            statement=text_by_id.get("skills", ""),
+            statement=_clean_prose_text(text_by_id.get("skills", "")),
             confidence=conf["skills"],
             n_postings=counts["with_description"],
             evidence=_ev_items("skills"),
         ),
     ]
 
-    low = comp["q1"] if comp["q1"] is not None else comp["min"]
-    high = comp["q3"] if comp["q3"] is not None else comp["max"]
-    basis = (
-        f"IQR of {comp['n_disclosed']} employer-disclosed salaries"
-        if comp["iqr"] is not None
-        else f"range of {comp['n_disclosed']} employer-disclosed salaries"
-    )
+    n_disc = comp["n_disclosed"]
+    n_rel = counts["relevant"]
+    has_band = n_disc >= MIN_DISCLOSED and comp.get("q1") is not None and comp.get("q3") is not None
+    if has_band:
+        low = comp["q1"]
+        high = comp["q3"]
+        basis = f"IQR of {n_disc} employer-disclosed {_plural(n_disc, 'salary' if n_disc == 1 else 'salaries')}"
+    else:
+        low = None
+        high = None
+        disc_pct = _fmt_pct(n_disc, n_rel) if n_rel else "0%"
+        basis = f"Insufficient disclosure ({n_disc} of {n_rel} {_plural(n_rel, 'posting')}, {disc_pct})"
     salary_band = SalaryBand(
         low=low,
         high=high,
         currency=comp["currency"],
         period=comp["period"],
         basis=basis,
-        has_band=bool(comp.get("has_band")),
+        has_band=has_band,
         p25=comp.get("p25"),
         p75=comp.get("p75"),
         median=comp.get("median"),
@@ -190,7 +233,7 @@ def assemble_market_brief(
     ]
 
     return MarketBrief(
-        summary=narrative.summary,
+        summary=_clean_prose_text(narrative.summary),
         insights=insights,
         recommendations=Recommendations(
             job_title=narrative.recommended_job_title,
@@ -200,7 +243,7 @@ def assemble_market_brief(
         ),
         hiring_outlook=HiringOutlook(
             label=stats["outlook"]["label"],
-            reason=narrative.outlook_reason,
+            reason=_clean_prose_text(narrative.outlook_reason),
         ),
         market_snapshot=MarketSnapshot.model_validate(stats["market_snapshot"]) if stats.get("market_snapshot") else None,
         run_notes=RunNotes(
@@ -227,9 +270,9 @@ def to_json(brief: MarketBrief) -> str:
 def to_markdown(b: MarketBrief) -> str:
     out = ["# Talent Market Brief", "", "## Summary", b.summary, "", "## Insights"]
     for i in b.insights:
-        out.append(f"- **[{i.confidence}]** {i.statement} _(based on {i.n_postings} postings)_")
+        out.append(f"- **[{i.confidence}]** {i.statement} _(based on {i.n_postings} {_plural(i.n_postings, 'posting')})_")
         if i.evidence:
-            out.append(f"  <details><summary>Evidence ({len(i.evidence)} sample postings)</summary>")
+            out.append(f"  <details><summary>Evidence ({len(i.evidence)} sample {_plural(len(i.evidence), 'posting')})</summary>")
             for ev in i.evidence:
                 co = f" — {ev.company}" if ev.company else ""
                 link = f" ([link]({ev.redirect_url}))" if ev.redirect_url else ""
@@ -241,7 +284,7 @@ def to_markdown(b: MarketBrief) -> str:
     if band.low is not None and band.high is not None:
         out.append(f"- **Salary band:** {band.low:,.0f}-{band.high:,.0f} {band.currency} per year ({band.basis})")
     else:
-        out.append(f"- **Salary band:** insufficient disclosed pay data ({band.basis})")
+        out.append(f"- **Salary band:** No band recommended — {band.basis}")
     out.append(f"- **Lead the job description with:** {', '.join(r.top_skills) or 'n/a'}")
     if b.market_snapshot:
         ms = b.market_snapshot

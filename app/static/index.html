@@ -239,6 +239,10 @@
       a.click();
     }
 
+    function plural(n, word) {
+      return n === 1 ? word : word + "s";
+    }
+
     function renderBrief(data) {
       const b = data.brief;
       if (!b) {
@@ -248,23 +252,21 @@
       }
       const outlookClass = b.hiring_outlook.label.startsWith("Hard") ? "Hard" : b.hiring_outlook.label;
       const band = b.recommendations.salary_band;
-      let salHtml = `<div class="muted">Insufficient disclosed pay data (${esc(band.basis)})</div>`;
+      let salHtml = `<div class="muted">${esc(band.basis)}</div>`;
       if (band.has_band && band.low !== null && band.high !== null) {
         const trackHtml = band.bar_pct
           ? `<div class="sal-track"><div class="sal-iqr" style="left:${band.bar_pct.iqr_left}%; width:${band.bar_pct.iqr_width}%;"></div><div class="sal-med" style="left:${band.bar_pct.med_left}%;"></div></div>`
           : "";
         salHtml = `<div><strong>${Math.round(band.low).toLocaleString()} – ${Math.round(band.high).toLocaleString()} ${esc(band.currency)}</strong> / year <span class="muted">(${esc(band.basis)})</span></div>${trackHtml}`;
-      } else if (band.low !== null && band.high !== null) {
-        salHtml = `<div><strong>${Math.round(band.low).toLocaleString()} ${esc(band.currency)}</strong> / year <span class="muted">(${esc(band.basis)})</span></div>`;
       }
       const insightsHtml = b.insights.map((ins) => {
         const evList = (ins.evidence || []).map((e) => {
           const link = e.redirect_url ? `<a href="${esc(e.redirect_url)}" target="_blank" rel="noreferrer">${esc(e.title)}</a>` : esc(e.title);
           return `<li>${link}${e.company ? " — " + esc(e.company) : ""}</li>`;
         }).join("");
-        const drawer = evList ? `<details><summary>Evidence (${ins.evidence.length} sample postings)</summary><ul>${evList}</ul></details>` : "";
+        const drawer = evList ? `<details><summary>Evidence (${ins.evidence.length} sample ${plural(ins.evidence.length, "posting")})</summary><ul>${evList}</ul></details>` : "";
         return `<div style="padding:10px 0; border-bottom:1px solid var(--line);">
-          <div class="row"><span class="chip ${esc(ins.confidence)}">${esc(ins.confidence)}</span><span class="muted">${ins.n_postings} postings</span></div>
+          <div class="row"><span class="chip ${esc(ins.confidence)}">${esc(ins.confidence)}</span><span class="muted">${ins.n_postings} ${plural(ins.n_postings, "posting")}</span></div>
           <div style="margin-top:4px;">${esc(ins.statement)}</div>${drawer}</div>`;
       }).join("");
 
