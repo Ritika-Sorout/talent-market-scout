@@ -16,11 +16,26 @@ from app.schemas import (
 
 _NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_.])\d[\d,]*(?:\.\d+)?%?")
 _DIGIT_RE = re.compile(r"\d")
+BANNED_PROSE_WORDS = ("momentum", "growth", "surge", "trend", "healthy", "robust")
+_BANNED_PROSE_RE = re.compile(
+    r"\b(momentum|growth|surge[sd]?|surging|trend[s]?|trending|healthy|robust)\b",
+    re.I,
+)
 
 
 def find_digits_in_prose(text: str) -> list[str]:
-    """Return any digit runs present in LLM-written prose (must be empty for BRIEF_V2)."""
+    """Return any digit runs present in LLM-written prose (must be empty for BRIEF_V2/V3)."""
     return _NUMBER_RE.findall(text or "") or _DIGIT_RE.findall(text or "")
+
+
+def find_banned_interpretation_words(text: str) -> list[str]:
+    """Return any banned trend or value-judgement words present in LLM-written prose."""
+    seen: list[str] = []
+    for m in _BANNED_PROSE_RE.finditer(text or ""):
+        word = m.group(0).lower()
+        if word not in seen:
+            seen.append(word)
+    return seen
 
 
 def derive_evidence_tags(insight_id: str, stats: dict[str, Any], *, used_llm: bool) -> list[str]:

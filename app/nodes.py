@@ -23,7 +23,7 @@ from app.config import (
     MIN_RELEVANT,
 )
 from app.prompts import (
-    BRIEF_V2,
+    BRIEF_V3,
     CLARITY_V2,
     FETCH_TOOL_V2,
     INTAKE_V1,
@@ -36,6 +36,7 @@ from app.prompts import (
 from app.render import (
     assemble_market_brief,
     build_deterministic_narrative,
+    find_banned_interpretation_words,
     find_digits_in_prose,
     to_markdown,
 )
@@ -640,7 +641,7 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
         cache_hits = sum(1 for entry in fetch_log if entry.get("cache_hit"))
         outlook_label = (stats.get("outlook") or {}).get("label", "Competitive")
 
-        base_prompt = BRIEF_V2.format(
+        base_prompt = BRIEF_V3.format(
             request_json=json.dumps(req),
             stats_json=json.dumps(stats),
             outlook_label=outlook_label,
@@ -648,10 +649,15 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
             assumptions_json=json.dumps(assumptions),
         )
 
-        def _check_no_digits(cand: BriefNarrative) -> str | None:
+        def _check_llm_prose(cand: BriefNarrative) -> str | None:
             combined = " ".join([cand.summary, cand.outlook_reason, *(t.statement for t in cand.insight_texts)])
-            bad = find_digits_in_prose(combined)
-            return f"Remove all digits/numbers {bad}; Python injects exact numbers from stats" if bad else None
+            bad_digits = find_digits_in_prose(combined)
+            if bad_digits:
+                return f"Remove all digits/numbers {bad_digits}; Python injects exact numbers from stats"
+            bad_words = find_banned_interpretation_words(combined)
+            if bad_words:
+                return f"Remove banned trend/value words {bad_words}; restate only facts present in <stats>"
+            return None
 
         new_errors: list[str] = []
         new_assumptions: list[str] = []
@@ -662,7 +668,7 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
             new_assumptions.append("Used deterministic template directly because 0 relevant postings were available.")
         else:
             narrative, est_tok, used_fb, _err = _invoke_with_repair(
-                llm_factory, "write_brief", BriefNarrative, base_prompt, validate_fn=_check_no_digits
+                llm_factory, "write_brief", BriefNarrative, base_prompt, validate_fn=_check_llm_prose
             )
             used_llm = narrative is not None
             if used_fb:

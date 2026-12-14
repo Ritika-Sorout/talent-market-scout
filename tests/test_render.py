@@ -2,9 +2,11 @@ import re
 
 from app.analysis import compute_all_stats
 from app.render import (
+    BANNED_PROSE_WORDS,
     allowed_numbers_from_stats,
     assemble_market_brief,
     build_deterministic_narrative,
+    find_banned_interpretation_words,
     find_digits_in_prose,
     find_ungrounded_numbers,
     to_markdown,
@@ -274,14 +276,14 @@ def test_digit_guard_and_brief_numbers_match_stats():
     )
     brief = assemble_market_brief(
         narrative=BriefNarrative(
-            summary="Employer demand is healthy in Bangalore. Disclosed salaries offer directional guidance.",
+            summary="Employer postings exist in Bangalore. Disclosed salaries cover only a subset of listings.",
             insight_texts=[
                 {"id": "demand", "statement": "Multiple employers are hiring."},
                 {"id": "compensation", "statement": "Annual pay disclosures cover multiple firms."},
-                {"id": "skills", "statement": "Structured query tooling stands out."},
+                {"id": "skills", "statement": "Structured query tooling is named in snippets."},
             ],
             recommended_job_title="Analyst",
-            outlook_reason="Healthy multi-employer demand.",
+            outlook_reason="Multi-employer hiring activity.",
         ),
         stats=stats,
         clarification_qa=[],
@@ -290,7 +292,7 @@ def test_digit_guard_and_brief_numbers_match_stats():
         errors=[],
         assumptions=[],
         limitations=[],
-        prompt_versions={"write_brief": "v2"},
+        prompt_versions={"write_brief": "v3"},
         request={"role": "Analyst", "location": "Bangalore"},
         used_llm=True,
     )
@@ -298,3 +300,10 @@ def test_digit_guard_and_brief_numbers_match_stats():
     all_prose = " ".join([brief.summary, brief.hiring_outlook.reason, *(i.statement for i in brief.insights)])
     assert find_ungrounded_numbers(all_prose, allowed) == []
     assert brief_full.insights[0].n_postings == 12
+
+
+def test_banned_trend_and_value_words_detected():
+    for w in BANNED_PROSE_WORDS:
+        hits = find_banned_interpretation_words(f"The market shows {w} across sectors.")
+        assert w in hits
+    assert find_banned_interpretation_words("Postings list Python and SQL across distinct employers.") == []

@@ -139,3 +139,43 @@ def test_ungrounded_brief_triggers_retry_and_fallback():
     assert len(brief_attempts) == 3  # 1 + 2 retries, then deterministic fallback
     assert "999999" not in out["markdown"]
     assert out["brief"]["insights"][0]["n_postings"] == 20
+
+
+def test_banned_trend_words_rejected_and_fall_back_to_deterministic():
+    brief_attempts = []
+
+    def _trendy_brief(_prompt):
+        brief_attempts.append(1)
+        return BriefNarrative(
+            summary="Hiring momentum shows healthy growth. A robust surge and trend continue.",
+            insight_texts=[
+                {"id": "demand", "statement": "Strong momentum across employers."},
+                {"id": "compensation", "statement": "Healthy growth in pay transparency."},
+                {"id": "skills", "statement": "Robust trend in Python."},
+            ],
+            recommended_job_title="Data Analyst",
+            outlook_reason="Hiring surge continues.",
+        )
+
+    def _rel(prompt):
+        ids = [x["id"] for x in json.loads(re.search(r"<postings>(.*?)</postings>", prompt, re.S).group(1))]
+        return RelevanceBatch(verdicts=[PostingRelevance(id=pid, verdict="relevant", reason="ok") for pid in ids])
+
+    def _skills(prompt):
+        items = json.loads(re.search(r"<postings>(.*?)</postings>", prompt, re.S).group(1))
+        return BatchSkillsOutput(items=[PostingSkills(id=x["id"], skills=["SQL"]) for x in items])
+
+    handlers = {
+        HiringRequest: HiringRequest(role="Data Analyst", location="Bangalore", country="in"),
+        ClarityAssessment: ClarityAssessment(is_clear=True, reasons=["clear"], questions=[]),
+        SearchPlan: SearchPlan(title_variants=["Data Analyst"], where="Bangalore", country="in"),
+        RelevanceBatch: _rel,
+        BatchSkillsOutput: _skills,
+        BriefNarrative: _trendy_brief,
+    }
+    app = build_graph(llm_factory=lambda _r: _LLMStub(handlers), jobs_client=_LargeJobsStub(20), enable_plan_approval=False)
+    out = app.invoke({"raw_request": "Data Analyst, Bangalore"}, {"configurable": {"thread_id": "t-banned"}})
+    assert len(brief_attempts) == 3  # 1 + 2 retries rejected, then deterministic fallback
+    for banned in ("momentum", "growth", "surge", "trend", "healthy", "robust"):
+        assert banned not in out["markdown"].lower()
+    assert out["brief"]["insights"][0]["interpretation_line"] is None
