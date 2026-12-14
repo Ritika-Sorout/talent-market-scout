@@ -62,3 +62,104 @@ class PostingRelevance(BaseModel):
 
 class RelevanceBatch(BaseModel):
     verdicts: list[PostingRelevance] = Field(default_factory=list)
+
+import re
+from pydantic import field_validator
+
+Confidence = Literal["High", "Medium", "Low"]
+OutlookLabel = Literal["Favourable", "Competitive", "Hard to fill"]
+
+
+class PostingSkills(BaseModel):
+    id: str
+    skills: list[str] = Field(default_factory=list, max_length=15)
+
+
+class BatchSkillsOutput(BaseModel):
+    items: list[PostingSkills] = Field(default_factory=list)
+
+
+class Insight(BaseModel):
+    id: str
+    dimension: Literal["demand", "compensation", "skills"]
+    statement: str
+    confidence: Confidence
+    n_postings: int = Field(ge=0)
+
+
+class SalaryBand(BaseModel):
+    low: float | None = None
+    high: float | None = None
+    currency: str | None = None
+    period: Literal["annual"] | None = None
+    basis: str
+
+
+class Recommendations(BaseModel):
+    job_title: str
+    salary_band: SalaryBand
+    top_skills: list[str] = Field(default_factory=list, max_length=8)
+
+
+class HiringOutlook(BaseModel):
+    label: OutlookLabel
+    reason: str
+
+
+class QA(BaseModel):
+    question: str
+    answer: str
+
+
+class RunNotes(BaseModel):
+    clarification: list[QA] = Field(default_factory=list)
+    postings_retrieved: int = 0
+    postings_after_dedupe: int = 0
+    postings_relevant: int = 0
+    postings_analysed: int = 0
+    retries: int = 0
+    cache_hits: int = 0
+    errors: list[str] = Field(default_factory=list)
+    assumptions: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    prompt_versions: dict[str, str] = Field(default_factory=dict)
+
+
+def _count_sentences(text: str) -> int:
+    return len([s for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s])
+
+
+class MarketBrief(BaseModel):
+    summary: str
+    insights: list[Insight] = Field(min_length=1)
+    recommendations: Recommendations
+    hiring_outlook: HiringOutlook
+    run_notes: RunNotes
+
+    @field_validator("summary")
+    @classmethod
+    def two_or_three_sentences(cls, v: str) -> str:
+        n = _count_sentences(v)
+        if not 2 <= n <= 3:
+            raise ValueError(f"summary must be 2-3 sentences, got {n}")
+        return v
+
+
+class InsightText(BaseModel):
+    id: Literal["demand", "compensation", "skills"]
+    statement: str
+
+
+class BriefNarrative(BaseModel):
+    summary: str = Field(description="Exactly 2-3 sentences summarising the market using only supplied stats")
+    insight_texts: list[InsightText] = Field(min_length=3, max_length=3)
+    recommended_job_title: str
+    outlook_reason: str = Field(description="One-line reason matching the supplied outlook label and stats")
+
+    @field_validator("summary")
+    @classmethod
+    def check_sentences(cls, v: str) -> str:
+        n = _count_sentences(v)
+        if not 2 <= n <= 3:
+            raise ValueError(f"summary must be 2-3 sentences, got {n}")
+        return v

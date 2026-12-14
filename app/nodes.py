@@ -5,7 +5,11 @@ from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langgraph.types import interrupt
 from pydantic import ValidationError
 
-from app.analysis import dedupe_and_clean_postings, prefilter_by_title
+from app.analysis import (
+    compute_all_stats,
+    dedupe_and_clean_postings,
+    prefilter_by_title,
+)
 from app.config import (
     ALLOWED_COUNTRIES,
     COUNTRY_CURRENCY,
@@ -17,16 +21,29 @@ from app.config import (
     MIN_RELEVANT,
 )
 from app.prompts import (
+    BRIEF_V1,
     CLARITY_V1,
     FETCH_TOOL_V1,
     INTAKE_V1,
     MERGE_ANSWERS_V1,
     PLAN_SEARCH_V1,
+    PROMPT_VERSIONS,
     RELEVANCE_V1,
+    SKILLS_BATCH_V1,
+)
+from app.render import (
+    allowed_numbers_from_stats,
+    assemble_market_brief,
+    build_deterministic_narrative,
+    find_ungrounded_numbers,
+    to_markdown,
 )
 from app.schemas import (
+    BatchSkillsOutput,
+    BriefNarrative,
     ClarityAssessment,
     HiringRequest,
+    MarketBrief,
     MergedRequest,
     RelevanceBatch,
     SearchPlan,
@@ -50,7 +67,6 @@ def _judge_relevance(
     target_role: str,
     candidates: list[dict[str, Any]],
 ) -> tuple[dict[str, str], list[str], list[str]]:
-    """Classify candidate postings in chunks of 40. Returns (verdict_by_id, assumptions, errors)."""
     verdicts: dict[str, str] = {}
     assumptions: list[str] = []
     errors: list[str] = []
@@ -76,7 +92,7 @@ def _judge_relevance(
         except (ValidationError, Exception) as exc:
             errors.append(f"relevance fallback for chunk {start}: {exc}")
             for c in chunk:
-                verdicts[c["id"]] = "relevant"  # fallback to title prefilter when LLM output fails
+                verdicts[c["id"]] = "relevant"
 
     n_unsure = sum(1 for v in verdicts.values() if v == "unsure")
     if n_unsure:
@@ -84,7 +100,7 @@ def _judge_relevance(
     return verdicts, assumptions, errors
 
 
-def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str, Callable[[AgentState], dict[str, Any]]]:
+def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str, Callable[[Any], dict[str, Any]]]:
     search_tool = make_search_jobs_tool(jobs_client)
 
     def intake(state: AgentState) -> dict[str, Any]:
@@ -193,7 +209,6 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
         logs: list[dict[str, Any]] = []
         errors: list[str] = []
         assumptions: list[str] = []
-        tool_messages: list[ToolMessage] = []
         executed_valid = 0
 
         try:
@@ -204,18 +219,14 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
             errors.append(f"fetch tool-planning error: {exc}")
 
         for tc in tool_calls[:MAX_TOOL_CALLS_PER_NODE]:
-            tc_id = str(tc.get("id") or "call_0")
             if tc.get("name") != "search_jobs":
-                msg = f"Ignored unknown tool '{tc.get('name')}'."
-                errors.append(msg)
-                tool_messages.append(ToolMessage(content=json.dumps({"status": "error", "detail": msg}), tool_call_id=tc_id))
+                errors.append(f"Ignored unknown tool '{tc.get('name')}'.")
                 continue
 
             clean_args, err, notes = validate_search_args(tc.get("args", {}), forced_country=country)
             assumptions.extend(notes)
             if err or clean_args is None:
                 errors.append(err or "Invalid tool arguments.")
-                tool_messages.append(ToolMessage(content=json.dumps({"status": "error", "detail": err}), tool_call_id=tc_id))
                 continue
 
             res = jobs_client.search(**clean_args.model_dump())
@@ -225,14 +236,7 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
                 new_postings.extend(res["postings"])
             else:
                 errors.append(f"Adzuna error ({res.get('kind')}): {res.get('http_status', res.get('detail', ''))}")
-            tool_messages.append(
-                ToolMessage(
-                    content=json.dumps({"status": res["status"], "count": res.get("count", 0), "fetched": len(res.get("postings", []))}),
-                    tool_call_id=tc_id,
-                )
-            )
 
-        # Deterministic fallback if model returned no valid tool calls
         if executed_valid == 0:
             variants = plan.get("title_variants") or [(state.get("request") or {}).get("role") or state.get("raw_request", "")]
             res = jobs_client.search(
@@ -250,12 +254,7 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
             else:
                 errors.append(f"Adzuna fallback error ({res.get('kind')}): {res.get('http_status', res.get('detail', ''))}")
 
-        return {
-            "raw_postings": new_postings,
-            "fetch_log": logs,
-            "errors": errors,
-            "assumptions": assumptions,
-        }
+        return {"raw_postings": new_postings, "fetch_log": logs, "errors": errors, "assumptions": assumptions}
 
     def dedupe_and_validate(state: AgentState) -> dict[str, Any]:
         plan = state.get("search_plan") or {}
@@ -319,6 +318,141 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
 
         return {"search_plan": plan, "retry_count": new_retry, "assumptions": assumptions}
 
+    def dispatch_batches(_state: AgentState) -> dict[str, Any]:
+        return {}
+
+    def analyse_batch(batch_input: dict[str, Any]) -> dict[str, Any]:
+        idx = int(batch_input.get("batch_index", 0))
+        batch = batch_input.get("batch") or []
+        skills_by_id: dict[str, list[str]] = {str(p["id"]): [] for p in batch if p.get("id")}
+        compact = [
+            {"id": str(p["id"]), "title": p.get("title", ""), "snippet": (p.get("description") or "")[:300]}
+            for p in batch
+            if p.get("id")
+        ]
+        if not compact:
+            return {"batch_results": [{"batch_index": idx, "skills_by_id": {}}]}
+
+        base_prompt = SKILLS_BATCH_V1.format(postings_json=json.dumps(compact))
+        structured = llm_factory("skills_batch").with_structured_output(BatchSkillsOutput)
+        last_err: Exception | None = None
+        prompt = base_prompt
+        for attempt in range(3):
+            try:
+                out = structured.invoke(prompt)
+                for item in out.items:
+                    pid = item.id.strip()
+                    if pid in skills_by_id:
+                        skills_by_id[pid] = list(item.skills)
+                return {"batch_results": [{"batch_index": idx, "skills_by_id": skills_by_id}]}
+            except (ValidationError, Exception) as exc:
+                last_err = exc
+                prompt = f"{base_prompt}\nPrevious output failed validation ({exc}). Return valid BatchSkillsOutput."
+
+        return {
+            "batch_results": [{"batch_index": idx, "skills_by_id": {}, "error": f"batch {idx} failed: {last_err}"}],
+            "errors": [f"skills batch {idx} failed after retries: {last_err}"],
+        }
+
+    def compute_stats(state: AgentState) -> dict[str, Any]:
+        raw_postings = state.get("raw_postings") or []
+        postings = state.get("postings") or []
+        req = state.get("request") or {}
+        country = req.get("country") if req.get("country") in ALLOWED_COUNTRIES else "gb"
+        retry_count = int(state.get("retry_count", 0))
+        relevant_count = len(postings)
+        retries_exhausted = relevant_count < MIN_RELEVANT and retry_count >= MAX_RETRIES
+        cleaned = dedupe_and_clean_postings(raw_postings)
+
+        stats = compute_all_stats(
+            postings=postings,
+            batch_results=state.get("batch_results") or [],
+            country=country,
+            retry_count=retry_count,
+            retries_exhausted=retries_exhausted,
+            n_raw=len(raw_postings),
+            n_after_dedupe=len(cleaned["postings"]),
+        )
+        limitations: list[str] = []
+        assumptions: list[str] = []
+        failed_b = stats["skills"]["failed_batches"]
+        total_b = stats["skills"]["total_batches"]
+        if failed_b:
+            limitations.append(f"{failed_b} of {total_b} skill-analysis batches failed and were excluded.")
+        if relevant_count > 0:
+            limitations.append("Adzuna descriptions are often snippets; skill counts reflect snippet-visible skills only.")
+        comp = stats["compensation"]
+        if comp["n_predicted_excluded"]:
+            assumptions.append(f"Excluded {comp['n_predicted_excluded']} Adzuna-predicted salaries from disclosed pay stats.")
+        if comp["n_hourly_excluded"]:
+            assumptions.append(f"Excluded {comp['n_hourly_excluded']} hourly/sub-annual salaries to keep period annual.")
+        if comp["n_mixed_currency_excluded"]:
+            assumptions.append(f"Excluded {comp['n_mixed_currency_excluded']} non-{comp['currency']} postings to preserve single currency.")
+        return {"stats": stats, "limitations": limitations, "assumptions": assumptions}
+
+    def write_brief(state: AgentState) -> dict[str, Any]:
+        stats = state.get("stats") or {}
+        req = state.get("request") or {}
+        limitations = list(state.get("limitations") or [])
+        assumptions = list(state.get("assumptions") or [])
+        errors = list(state.get("errors") or [])
+        fetch_log = state.get("fetch_log") or []
+        cache_hits = sum(1 for entry in fetch_log if entry.get("cache_hit"))
+        outlook_label = (stats.get("outlook") or {}).get("label", "Competitive")
+
+        base_prompt = BRIEF_V1.format(
+            request_json=json.dumps(req),
+            stats_json=json.dumps(stats),
+            outlook_label=outlook_label,
+            limitations_json=json.dumps(limitations),
+            assumptions_json=json.dumps(assumptions),
+        )
+        allowed = allowed_numbers_from_stats(stats)
+        structured = llm_factory("write_brief").with_structured_output(BriefNarrative)
+
+        narrative: BriefNarrative | None = None
+        new_errors: list[str] = []
+        new_assumptions: list[str] = []
+        prompt = base_prompt
+
+        for _attempt in range(3):
+            try:
+                cand = structured.invoke(prompt)
+                combined_text = " ".join([cand.summary, cand.outlook_reason, *(t.statement for t in cand.insight_texts)])
+                ungrounded = find_ungrounded_numbers(combined_text, allowed)
+                if ungrounded:
+                    prompt = (
+                        f"{base_prompt}\nCORRECTION: Your previous draft used ungrounded numbers {ungrounded} "
+                        f"not present in <stats>. Rewrite using ONLY numbers from <stats>."
+                    )
+                    continue
+                narrative = cand
+                break
+            except (ValidationError, Exception) as exc:
+                prompt = f"{base_prompt}\nCORRECTION: Previous output failed validation ({exc}). Fix and retry."
+
+        if narrative is None:
+            narrative = build_deterministic_narrative(req, stats)
+            new_errors.append("write_brief failed LLM validation/grounding after retries; used deterministic fallback.")
+            new_assumptions.append("Brief narrative generated from deterministic stats template.")
+
+        brief = assemble_market_brief(
+            narrative=narrative,
+            stats=stats,
+            clarification_qa=state.get("clarification_qa") or [],
+            retries=int(state.get("retry_count", 0)),
+            cache_hits=cache_hits,
+            errors=errors + new_errors,
+            assumptions=assumptions + new_assumptions,
+            limitations=limitations,
+            prompt_versions=PROMPT_VERSIONS,
+        )
+        return {"brief": brief.model_dump(), "errors": new_errors, "assumptions": new_assumptions}
+
+    def render_outputs(state: AgentState) -> dict[str, Any]:
+        brief = MarketBrief.model_validate(state["brief"])
+        return {"markdown": to_markdown(brief)}
+
     return {
         "intake": intake,
         "assess_clarity": assess_clarity,
@@ -328,4 +462,9 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any) -> dict[str,
         "fetch_postings": fetch_postings,
         "dedupe_and_validate": dedupe_and_validate,
         "broaden_search": broaden_search,
+        "dispatch_batches": dispatch_batches,
+        "analyse_batch": analyse_batch,
+        "compute_stats": compute_stats,
+        "write_brief": write_brief,
+        "render_outputs": render_outputs,
     }

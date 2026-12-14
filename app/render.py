@@ -1,0 +1,224 @@
+import re
+from typing import Any
+from app.schemas import (
+    BriefNarrative,
+    HiringOutlook,
+    Insight,
+    MarketBrief,
+    QA,
+    Recommendations,
+    RunNotes,
+    SalaryBand,
+)
+
+_NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_.])\d[\d,]*(?:\.\d+)?%?")
+
+
+def allowed_numbers_from_stats(stats: dict[str, Any]) -> set[float]:
+    """Collect every numeric literal present in stats (plus rounded % equivalents and window constants)."""
+    allowed: set[float] = {0.0, 1.0, 2.0, 3.0, 7.0, 30.0, 50.0, 60.0, 90.0}
+
+    def _walk(obj: Any) -> None:
+        if isinstance(obj, bool):
+            return
+        if isinstance(obj, (int, float)):
+            val = float(obj)
+            allowed.add(val)
+            allowed.add(round(val, 1))
+            allowed.add(float(round(val)))
+            if 0.0 <= val <= 1.0:
+                pct = val * 100.0
+                allowed.add(round(pct, 1))
+                allowed.add(float(round(pct)))
+        elif isinstance(obj, dict):
+            for v in obj.values():
+                _walk(v)
+        elif isinstance(obj, list):
+            for v in obj:
+                _walk(v)
+
+    _walk(stats)
+    return allowed
+
+
+def find_ungrounded_numbers(text: str, allowed: set[float]) -> list[str]:
+    """Return any numeric tokens in LLM text that cannot be traced back to stats."""
+    bad: list[str] = []
+    for raw in _NUMBER_RE.findall(text or ""):
+        cleaned = raw.rstrip("%").replace(",", "")
+        try:
+            num = float(cleaned)
+        except ValueError:
+            continue
+        if num not in allowed and round(num, 1) not in allowed:
+            bad.append(raw)
+    return bad
+
+
+def build_deterministic_narrative(request: dict[str, Any], stats: dict[str, Any]) -> BriefNarrative:
+    """Safe fallback narrative built 100% from computed stats when LLM brief generation/grounding fails."""
+    role = request.get("role") or "target role"
+    loc = request.get("location") or request.get("country", "target market")
+    counts = stats.get("counts", {})
+    demand = stats.get("demand", {})
+    comp = stats.get("compensation", {})
+    skills = stats.get("skills", {})
+    outlook_label = (stats.get("outlook") or {}).get("label", "Competitive")
+
+    n_rel = counts.get("relevant", 0)
+    n_disc = comp.get("n_disclosed", 0)
+    top_names = [s["skill"] for s in (skills.get("top_skills") or [])[:5]]
+    skills_str = ", ".join(top_names) if top_names else "none consistently identified in snippets"
+
+    if n_rel == 0:
+        summary = (
+            f"No relevant postings were retrieved for {role} in {loc}. "
+            f"Evidence is insufficient to benchmark pay or demand reliably."
+        )
+    else:
+        summary = (
+            f"Retrieved {n_rel} relevant postings for {role} in {loc} across {demand.get('distinct_employers', 0)} distinct employers. "
+            f"Employer-disclosed salary data covers {n_disc} of {n_rel} postings, and posting volume reflects demand rather than candidate supply."
+        )
+
+    pay_stmt = (
+        f"{n_disc} of {n_rel} postings disclose annual {comp.get('currency')} salary (median {comp['median']:,.0f})."
+        if comp.get("median") is not None
+        else f"0 of {n_rel} postings provide usable employer-disclosed {comp.get('currency')} annual salary (predicted values excluded)."
+    )
+    demand_stmt = (
+        f"Found {n_rel} relevant postings from {demand.get('distinct_employers', 0)} employers; "
+        f"{demand.get('n_within_30d', 0)} postings were created within 30 days."
+    )
+    skills_stmt = f"Top skills mentioned in snippets across {counts.get('analysed', 0)} analysed postings: {skills_str}."
+
+    reason = (
+        f"Heuristic label '{outlook_label}' based on {n_rel} relevant postings; volume indicates demand, not talent supply."
+    )
+    return BriefNarrative(
+        summary=summary,
+        insight_texts=[
+            {"id": "demand", "statement": demand_stmt},
+            {"id": "compensation", "statement": pay_stmt},
+            {"id": "skills", "statement": skills_stmt},
+        ],
+        recommended_job_title=role,
+        outlook_reason=reason,
+    )
+
+
+def assemble_market_brief(
+    *,
+    narrative: BriefNarrative,
+    stats: dict[str, Any],
+    clarification_qa: list[dict[str, str]],
+    retries: int,
+    cache_hits: int,
+    errors: list[str],
+    assumptions: list[str],
+    limitations: list[str],
+    prompt_versions: dict[str, str],
+) -> MarketBrief:
+    counts = stats["counts"]
+    comp = stats["compensation"]
+    conf = stats["confidence"]
+    skills = stats["skills"]
+    text_by_id = {t.id: t.statement for t in narrative.insight_texts}
+
+    insights = [
+        Insight(
+            id="demand",
+            dimension="demand",
+            statement=text_by_id.get("demand", ""),
+            confidence=conf["demand"],
+            n_postings=counts["relevant"],
+        ),
+        Insight(
+            id="compensation",
+            dimension="compensation",
+            statement=text_by_id.get("compensation", ""),
+            confidence=conf["compensation"],
+            n_postings=comp["n_disclosed"],
+        ),
+        Insight(
+            id="skills",
+            dimension="skills",
+            statement=text_by_id.get("skills", ""),
+            confidence=conf["skills"],
+            n_postings=counts["with_description"],
+        ),
+    ]
+
+    low = comp["q1"] if comp["q1"] is not None else comp["min"]
+    high = comp["q3"] if comp["q3"] is not None else comp["max"]
+    basis = (
+        f"IQR of {comp['n_disclosed']} employer-disclosed salaries"
+        if comp["iqr"] is not None
+        else f"range of {comp['n_disclosed']} employer-disclosed salaries"
+    )
+    salary_band = SalaryBand(
+        low=low,
+        high=high,
+        currency=comp["currency"],
+        period=comp["period"],
+        basis=basis,
+    )
+    top_skills = [s["skill"] for s in skills["top_skills"][:8]]
+
+    return MarketBrief(
+        summary=narrative.summary,
+        insights=insights,
+        recommendations=Recommendations(
+            job_title=narrative.recommended_job_title,
+            salary_band=salary_band,
+            top_skills=top_skills,
+        ),
+        hiring_outlook=HiringOutlook(
+            label=stats["outlook"]["label"],
+            reason=narrative.outlook_reason,
+        ),
+        run_notes=RunNotes(
+            clarification=[QA(question=x["q"], answer=x["a"]) for x in clarification_qa],
+            postings_retrieved=counts["raw"],
+            postings_after_dedupe=counts["after_dedupe"],
+            postings_relevant=counts["relevant"],
+            postings_analysed=counts["analysed"],
+            retries=retries,
+            cache_hits=cache_hits,
+            errors=list(errors),
+            assumptions=list(assumptions),
+            limitations=list(limitations),
+            prompt_versions=dict(prompt_versions),
+        ),
+    )
+
+
+def to_json(brief: MarketBrief) -> str:
+    return brief.model_dump_json(indent=2)
+
+
+def to_markdown(b: MarketBrief) -> str:
+    out = ["# Talent Market Brief", "", "## Summary", b.summary, "", "## Insights"]
+    for i in b.insights:
+        out.append(f"- **[{i.confidence}]** {i.statement} _(based on {i.n_postings} postings)_")
+    r = b.recommendations
+    band = r.salary_band
+    out += ["", "## Recommendations", f"- **Suggested job title:** {r.job_title}"]
+    if band.low is not None and band.high is not None:
+        out.append(f"- **Salary band:** {band.low:,.0f}-{band.high:,.0f} {band.currency} per {band.period} ({band.basis})")
+    else:
+        out.append(f"- **Salary band:** insufficient disclosed pay data ({band.basis})")
+    out.append(f"- **Lead the job description with:** {', '.join(r.top_skills) or 'n/a'}")
+    out += ["", "## Hiring outlook", f"**{b.hiring_outlook.label}** - {b.hiring_outlook.reason}", "", "## Run notes"]
+    n = b.run_notes
+    out.append(
+        f"- Postings retrieved / after dedupe / relevant / analysed: "
+        f"{n.postings_retrieved} / {n.postings_after_dedupe} / {n.postings_relevant} / {n.postings_analysed}"
+    )
+    out.append(f"- Search retries: {n.retries} | Cache hits: {n.cache_hits}")
+    for qa in n.clarification:
+        out.append(f"- Clarification Q: {qa.question} -> A: {qa.answer}")
+    for label, items in (("Assumption", n.assumptions), ("Limitation", n.limitations), ("Error", n.errors)):
+        out += [f"- {label}: {x}" for x in items]
+    out += ["", "_Job data: Adzuna_"]
+    return "\n".join(out) + "\n"

@@ -106,3 +106,359 @@ def prefilter_by_title(postings: list[dict[str, Any]], query_terms: list[str]) -
         if any(tok in haystack for tok in tokens):
             kept.append(p)
     return kept, len(postings) - len(kept)
+
+from collections import Counter
+import math
+import statistics
+from app.config import BATCH_SIZE, COUNTRY_CURRENCY
+
+SKILL_ALIASES: dict[str, str] = {
+    "postgres": "PostgreSQL",
+    "postgresql": "PostgreSQL",
+    "psql": "PostgreSQL",
+    "js": "JavaScript",
+    "javascript": "JavaScript",
+    "ts": "TypeScript",
+    "typescript": "TypeScript",
+    "k8s": "Kubernetes",
+    "kubernetes": "Kubernetes",
+    "power bi": "Power BI",
+    "powerbi": "Power BI",
+    "ms excel": "Excel",
+    "microsoft excel": "Excel",
+    "excel": "Excel",
+    "sql": "SQL",
+    "python": "Python",
+    "aws": "AWS",
+    "gcp": "GCP",
+    "azure": "Azure",
+    "tableau": "Tableau",
+    "r": "R",
+    "dbt": "dbt",
+    "snowflake": "Snowflake",
+    "spark": "Spark",
+    "pytorch": "PyTorch",
+    "tensorflow": "TensorFlow",
+    "scikit-learn": "Scikit-learn",
+    "sklearn": "Scikit-learn",
+    "docker": "Docker",
+    "git": "Git",
+}
+
+HOURLY_FLOOR_BY_CURRENCY: dict[str, float] = {
+    "INR": 5000.0,
+    "USD": 1000.0,
+    "GBP": 1000.0,
+    "EUR": 1000.0,
+    "CAD": 1000.0,
+    "AUD": 1000.0,
+    "SGD": 1000.0,
+}
+
+
+def canonicalise_skill(raw: str) -> str:
+    cleaned = " ".join(str(raw).strip().split())
+    if not cleaned:
+        return ""
+    low = cleaned.lower()
+    if low in SKILL_ALIASES:
+        return SKILL_ALIASES[low]
+    if cleaned.isupper() and len(cleaned) <= 5:
+        return cleaned
+    return cleaned.title()
+
+
+def make_batches(postings: list[dict[str, Any]], batch_size: int = BATCH_SIZE) -> list[list[dict[str, Any]]]:
+    if not postings:
+        return []
+    size = max(1, batch_size)
+    return [postings[i : i + size] for i in range(0, len(postings), size)]
+
+
+def merge_batch_skills(batch_results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Deterministically merge per-posting skills across batches (order & batch-size invariant)."""
+    ordered = sorted(batch_results, key=lambda b: int(b.get("batch_index", 0)))
+    skills_by_posting: dict[str, set[str]] = {}
+    failed_batches = 0
+
+    for batch in ordered:
+        if batch.get("error"):
+            failed_batches += 1
+        for pid, raw_skills in (batch.get("skills_by_id") or {}).items():
+            key = str(pid)
+            bucket = skills_by_posting.setdefault(key, set())
+            for s in raw_skills or []:
+                canon = canonicalise_skill(s)
+                if canon:
+                    bucket.add(canon)
+
+    counter: Counter[str] = Counter()
+    for skill_set in skills_by_posting.values():
+        for s in skill_set:
+            counter[s] += 1
+
+    n_analysed = len(skills_by_posting)
+    top_skills = [
+        {
+            "skill": skill,
+            "count": count,
+            "share": (count / n_analysed) if n_analysed else 0.0,
+        }
+        for skill, count in sorted(counter.items(), key=lambda kv: (-kv[1], kv[0]))
+    ]
+    return {
+        "n_analysed": n_analysed,
+        "failed_batches": failed_batches,
+        "total_batches": len(ordered),
+        "top_skills": top_skills,
+    }
+
+
+def compute_demand_stats(
+    postings: list[dict[str, Any]],
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    ref_now = now or datetime.now(timezone.utc)
+    ages: list[float] = []
+    n_unknown = 0
+    n_7d = 0
+    n_30d = 0
+    employers: Counter[str] = Counter()
+    display_name_for: dict[str, str] = {}
+
+    for p in postings:
+        dt = parse_utc_datetime(p.get("_created_ts") or p.get("created"))
+        if dt is None:
+            n_unknown += 1
+        else:
+            age_days = max(0.0, (ref_now - dt).total_seconds() / 86400.0)
+            ages.append(age_days)
+            if age_days <= 7.0:
+                n_7d += 1
+            if age_days <= 30.0:
+                n_30d += 1
+
+        raw_co = str(p.get("company") or "").strip()
+        norm_co = normalise_company(raw_co)
+        if norm_co:
+            employers[norm_co] += 1
+            display_name_for.setdefault(norm_co, raw_co)
+
+    n_known = len(ages)
+    n_rel = len(postings)
+    top_employers = [
+        {"company": display_name_for[k], "count": c}
+        for k, c in sorted(employers.items(), key=lambda kv: (-kv[1], display_name_for[kv[0]]))[:10]
+    ]
+    return {
+        "n_relevant": n_rel,
+        "n_known_dates": n_known,
+        "n_unknown_dates": n_unknown,
+        "n_within_7d": n_7d,
+        "n_within_30d": n_30d,
+        "share_7d": (n_7d / n_known) if n_known else None,
+        "share_30d": (n_30d / n_known) if n_known else None,
+        "median_age_days": statistics.median(ages) if ages else None,
+        "distinct_employers": len(employers),
+        "employer_diversity": (len(employers) / n_rel) if n_rel else 0.0,
+        "top_employers": top_employers,
+    }
+
+
+def compute_compensation_stats(postings: list[dict[str, Any]], country: str) -> dict[str, Any]:
+    currency = COUNTRY_CURRENCY.get(country, "USD")
+    hourly_floor = HOURLY_FLOOR_BY_CURRENCY.get(currency, 1000.0)
+
+    disclosed_values: list[float] = []
+    n_predicted_excluded = 0
+    n_hourly_excluded = 0
+    n_mixed_currency_excluded = 0
+    n_missing = 0
+
+    for p in postings:
+        if str(p.get("salary_is_predicted", False)).strip().lower() in ("1", "true"):
+            n_predicted_excluded += 1
+            continue
+
+        p_curr = p.get("currency")
+        if p_curr and str(p_curr).strip().upper() != currency:
+            n_mixed_currency_excluded += 1
+            continue
+
+        smin = p.get("salary_min")
+        smax = p.get("salary_max")
+        nums = [float(x) for x in (smin, smax) if isinstance(x, (int, float)) and float(x) > 0]
+        if not nums:
+            n_missing += 1
+            continue
+        val = sum(nums) / len(nums)
+
+        contract = str(p.get("contract_type") or p.get("contract_time") or "").lower()
+        if "hourly" in contract or val < hourly_floor:
+            n_hourly_excluded += 1
+            continue
+
+        disclosed_values.append(val)
+
+    disclosed_values.sort()
+    n_disc = len(disclosed_values)
+    n_rel = len(postings)
+    q1 = q3 = iqr = median = s_min = s_max = None
+    if n_disc >= 1:
+        median = statistics.median(disclosed_values)
+        s_min = disclosed_values[0]
+        s_max = disclosed_values[-1]
+    if n_disc >= 5:
+        q1, _m, q3 = statistics.quantiles(disclosed_values, n=4, method="inclusive")
+        iqr = q3 - q1
+
+    return {
+        "currency": currency,
+        "period": "annual",
+        "n_relevant": n_rel,
+        "n_disclosed": n_disc,
+        "disclosure_share": (n_disc / n_rel) if n_rel else 0.0,
+        "n_predicted_excluded": n_predicted_excluded,
+        "n_hourly_excluded": n_hourly_excluded,
+        "n_mixed_currency_excluded": n_mixed_currency_excluded,
+        "n_missing": n_missing,
+        "min": s_min,
+        "max": s_max,
+        "median": median,
+        "q1": q1,
+        "q3": q3,
+        "iqr": iqr,
+    }
+
+
+def assign_confidence(
+    *,
+    n_relevant: int,
+    n_disclosed: int,
+    has_iqr: bool,
+    n_with_description: int,
+    retry_count: int,
+    retries_exhausted: bool,
+    snippets_only: bool = True,
+) -> dict[str, str]:
+    if n_relevant >= 30:
+        demand = "Medium" if retries_exhausted else "High"
+    elif n_relevant >= 10:
+        demand = "Medium"
+    else:
+        demand = "Low"
+
+    if n_disclosed >= 20 and has_iqr:
+        comp = "High"
+    elif n_disclosed >= 8:
+        comp = "Medium"
+    else:
+        comp = "Low"
+
+    if n_with_description >= 30:
+        skills = "Medium" if snippets_only else "High"
+    elif n_with_description >= 10:
+        skills = "Medium"
+    else:
+        skills = "Low"
+
+    if n_relevant < 10 or retries_exhausted:
+        outlook = "Low"
+    elif n_relevant >= 30 and retry_count == 0:
+        outlook = "High"
+    else:
+        outlook = "Medium"
+
+    return {"demand": demand, "compensation": comp, "skills": skills, "outlook": outlook}
+
+
+def choose_hiring_outlook(
+    *,
+    n_relevant: int,
+    employer_diversity: float,
+    share_30d: float | None,
+    median: float | None,
+    iqr: float | None,
+    top_skills: list[dict[str, Any]],
+) -> tuple[str, int, list[str]]:
+    """Heuristic outlook scorer; returns (label, score, signals_triggered)."""
+    score = 0
+    signals: list[str] = []
+
+    if n_relevant >= 50:
+        score += 1
+        signals.append("high_volume(n>=50)")
+    if employer_diversity >= 0.6 and n_relevant > 0:
+        score += 1
+        signals.append("high_employer_diversity(>=0.6)")
+    if share_30d is not None and share_30d >= 0.6:
+        score += 1
+        signals.append("fresh_demand(>=60%_30d)")
+    if median and iqr is not None and (iqr / median) >= 0.4:
+        score += 1
+        signals.append("wide_pay_dispersion(IQR/median>=0.4)")
+    if len(top_skills) >= 3 and all(s["share"] >= 0.5 for s in top_skills[:3]):
+        score += 1
+        signals.append("niche_skill_concentration")
+
+    if score <= 1:
+        label = "Favourable"
+    elif score <= 3:
+        label = "Competitive"
+    else:
+        label = "Hard to fill"
+    return label, score, signals
+
+
+def compute_all_stats(
+    *,
+    postings: list[dict[str, Any]],
+    batch_results: list[dict[str, Any]],
+    country: str,
+    retry_count: int,
+    retries_exhausted: bool,
+    n_raw: int,
+    n_after_dedupe: int,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    demand = compute_demand_stats(postings, now=now)
+    comp = compute_compensation_stats(postings, country=country)
+    skills = merge_batch_skills(batch_results)
+    n_with_desc = sum(1 for p in postings if str(p.get("description") or "").strip())
+
+    confidence = assign_confidence(
+        n_relevant=demand["n_relevant"],
+        n_disclosed=comp["n_disclosed"],
+        has_iqr=comp["iqr"] is not None,
+        n_with_description=n_with_desc,
+        retry_count=retry_count,
+        retries_exhausted=retries_exhausted,
+        snippets_only=True,
+    )
+    outlook_label, outlook_score, outlook_signals = choose_hiring_outlook(
+        n_relevant=demand["n_relevant"],
+        employer_diversity=demand["employer_diversity"],
+        share_30d=demand["share_30d"],
+        median=comp["median"],
+        iqr=comp["iqr"],
+        top_skills=skills["top_skills"],
+    )
+    return {
+        "counts": {
+            "raw": n_raw,
+            "after_dedupe": n_after_dedupe,
+            "relevant": demand["n_relevant"],
+            "analysed": skills["n_analysed"],
+            "with_description": n_with_desc,
+        },
+        "demand": demand,
+        "compensation": comp,
+        "skills": skills,
+        "confidence": confidence,
+        "outlook": {
+            "label": outlook_label,
+            "score": outlook_score,
+            "signals": outlook_signals,
+        },
+    }

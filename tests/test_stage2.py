@@ -3,6 +3,8 @@ from langchain_core.messages import AIMessage
 from langgraph.types import Command
 from app.graph import build_graph
 from app.schemas import (
+    BatchSkillsOutput,
+    BriefNarrative,
     ClarityAssessment,
     HiringRequest,
     MergedRequest,
@@ -37,7 +39,22 @@ class _LLMStub:
         ]
 
     def with_structured_output(self, schema):
-        return _StructuredStub(self._responses[schema])
+        if schema in self._responses:
+            return _StructuredStub(self._responses[schema])
+        if schema is BatchSkillsOutput:
+            return _StructuredStub(BatchSkillsOutput(items=[]))
+        if schema is BriefNarrative:
+            return _StructuredStub(BriefNarrative(
+                summary="Stub market summary sentence one. Stub market summary sentence two.",
+                insight_texts=[
+                    {"id": "demand", "statement": "Demand stub."},
+                    {"id": "compensation", "statement": "Pay stub."},
+                    {"id": "skills", "statement": "Skills stub."},
+                ],
+                recommended_job_title="Analyst",
+                outlook_reason="Competitive stub.",
+            ))
+        raise KeyError(schema)
 
     def bind_tools(self, _tools):
         return _ToolsStub(self._tool_calls)
@@ -101,7 +118,7 @@ def test_malformed_response_handled_gracefully():
     def handler(_req):
         return httpx.Response(200, content=b"{not-valid-json")
 
-    client = AdzunaClient(app_id="x", app_key="y", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    client = AdzunaClient(app_id="x", app_key="y", cache_ttl_s=0, client=httpx.Client(transport=httpx.MockTransport(handler)))
     app = build_graph(llm_factory=lambda _r: _LLMStub(_base_responses()), jobs_client=client)
     out = app.invoke({"raw_request": "Data Analyst, Bangalore"}, {"configurable": {"thread_id": "t-malformed"}})
     assert out["relevant_count"] == 0
@@ -113,7 +130,7 @@ def test_empty_response_routes_to_broaden_and_records_limitation():
     def handler(_req):
         return httpx.Response(200, json={"count": 0, "results": []})
 
-    client = AdzunaClient(app_id="x", app_key="y", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    client = AdzunaClient(app_id="x", app_key="y", cache_ttl_s=0, client=httpx.Client(transport=httpx.MockTransport(handler)))
     app = build_graph(llm_factory=lambda _r: _LLMStub(_base_responses()), jobs_client=client)
     out = app.invoke({"raw_request": "Data Analyst, Bangalore"}, {"configurable": {"thread_id": "t-empty"}})
     assert out["retry_count"] == 2

@@ -1,8 +1,10 @@
 from typing import Any, Callable
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Send
 
-from app.config import MAX_RETRIES, MIN_RELEVANT
+from app.analysis import make_batches
+from app.config import BATCH_SIZE, MAX_RETRIES, MIN_RELEVANT
 from app.llm import get_llm
 from app.nodes import make_nodes
 from app.state import AgentState
@@ -15,10 +17,18 @@ def route_after_clarity(state: AgentState) -> str:
 
 def route_after_validate(state: AgentState) -> str:
     if state.get("relevant_count", 0) >= MIN_RELEVANT:
-        return "done"
+        return "analyse"
     if state.get("retry_count", 0) < MAX_RETRIES:
         return "broaden"
-    return "done"
+    return "analyse"
+
+
+def fan_out_batches(state: AgentState) -> list[Send] | str:
+    postings = state.get("postings") or []
+    if not postings:
+        return "compute_stats"
+    batches = make_batches(postings, batch_size=BATCH_SIZE)
+    return [Send("analyse_batch", {"batch_index": i, "batch": b}) for i, b in enumerate(batches)]
 
 
 def build_graph(
@@ -47,8 +57,17 @@ def build_graph(
     graph.add_conditional_edges(
         "dedupe_and_validate",
         route_after_validate,
-        {"broaden": "broaden_search", "done": END},
+        {"broaden": "broaden_search", "analyse": "dispatch_batches"},
     )
     graph.add_edge("broaden_search", "fetch_postings")
+    graph.add_conditional_edges(
+        "dispatch_batches",
+        fan_out_batches,
+        ["analyse_batch", "compute_stats"],
+    )
+    graph.add_edge("analyse_batch", "compute_stats")
+    graph.add_edge("compute_stats", "write_brief")
+    graph.add_edge("write_brief", "render_outputs")
+    graph.add_edge("render_outputs", END)
 
     return graph.compile(checkpointer=checkpointer if checkpointer is not None else MemorySaver())
