@@ -28,9 +28,12 @@ def route_after_clarity(state: AgentState) -> str:
 
 
 def route_after_merge(state: AgentState) -> str:
+    req = state.get("request") or {}
+    if req.get("unusable"):
+        return "unmapped"
     if state.get("needs_more_clarification") and int(state.get("clarification_rounds", 0)) < 2:
         return "clarify"
-    if (state.get("request") or {}).get("unmapped_market"):
+    if req.get("unmapped_market"):
         return "unmapped"
     return "plan_search"
 

@@ -20,6 +20,10 @@ class ClarityAssessment(BaseModel):
     is_clear: bool = Field(
         description="True only if role is one specific occupation family AND location maps to one allowed country and city/well-defined region"
     )
+    unintelligible: bool = Field(
+        default=False,
+        description="True if the request is gibberish, keyboard mash, or structurally unusable",
+    )
     reasons: list[str] = Field(default_factory=list, description="Short reasons for the verdict")
     questions: list[str] = Field(
         default_factory=list,

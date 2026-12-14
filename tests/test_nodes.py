@@ -152,3 +152,56 @@ def test_failure_paths_record_assumptions_and_limitations():
 
     stats_out = nodes["compute_stats"]({"raw_postings": [], "postings": [], "request": {"role": "Data Analyst", "country": "in"}, "retry_count": 0})
     assert any("No relevant postings remained" in l for l in stats_out["limitations"])
+
+
+def test_structural_and_unintelligible_gibberish_routing():
+    from langgraph.types import Command
+    from app.graph import build_graph, route_after_merge
+    from app.schemas import ClarityAssessment, HiringRequest, MergedRequest
+
+    assert route_after_merge({"request": {"unusable": True}, "needs_more_clarification": True, "clarification_rounds": 1}) == "unmapped"
+    assert route_after_merge({"request": {"unusable": False, "unmapped_market": False}, "needs_more_clarification": False}) == "plan_search"
+
+    clarity_calls = []
+
+    class _GibberishLLM:
+        def bind_tools(self, _t):
+            raise AssertionError("Tools must not run on unusable requests")
+
+        def with_structured_output(self, schema):
+            class _R:
+                def invoke(self, _p):
+                    if schema is HiringRequest:
+                        return HiringRequest(role="asdfgh", location="nowhere", country=None)
+                    if schema is ClarityAssessment:
+                        clarity_calls.append(1)
+                        return ClarityAssessment(is_clear=False, unintelligible=True, reasons=["gibberish"], questions=["Enter a valid role and location."])
+                    if schema is MergedRequest:
+                        return MergedRequest(request=HiringRequest(role="asdfgh", location="anywhere", country=None), assumptions=["User did not clarify."])
+                    raise AssertionError(f"Unexpected schema {schema}")
+            return _R()
+
+    class _NeverJobs:
+        def search(self, **_kw):
+            raise AssertionError("Adzuna must not be called on unusable requests")
+
+    # 1) Structural failure ("!!!") skips clarity LLM call cleanly
+    app = build_graph(llm_factory=lambda _r: _GibberishLLM(), jobs_client=_NeverJobs(), enable_plan_approval=False)
+    paused1 = app.invoke({"raw_request": "!!!"}, {"configurable": {"thread_id": "t-bang"}})
+    assert "__interrupt__" in paused1
+    assert len(clarity_calls) == 0
+    res1 = app.invoke(Command(resume=["!!!"]), {"configurable": {"thread_id": "t-bang"}})
+    assert res1["request"]["unusable"] is True
+    assert res1.get("retry_count", 0) == 0  # retry_count is NOT overloaded
+    assert res1["brief"]["hiring_outlook"]["label"] != "Hard to fill"
+    assert res1["brief"]["hiring_outlook"]["reason"].startswith("Insufficient evidence")
+
+    # 2) LLM unintelligible flag ("asdfgh, nowhere") -> unmapped path without overloading retry_count or slow write_brief LLM
+    paused2 = app.invoke({"raw_request": "asdfgh, nowhere"}, {"configurable": {"thread_id": "t-gib"}})
+    assert "__interrupt__" in paused2
+    assert len(clarity_calls) == 1
+    res2 = app.invoke(Command(resume=["anywhere"]), {"configurable": {"thread_id": "t-gib"}})
+    assert res2["request"]["unusable"] is True
+    assert res2.get("retry_count", 0) == 0
+    assert any("unintelligible" in l.lower() for l in res2["limitations"])
+    assert res2["brief"]["hiring_outlook"]["reason"].startswith("Insufficient evidence")

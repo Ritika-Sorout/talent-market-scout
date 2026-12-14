@@ -133,6 +133,22 @@ def _judge_relevance(
     return verdicts, assumptions, errors
 
 
+_STOP_WORDS_CHECK_ONLY = None  # structural checks only; no vowel or word-blacklist heuristics
+
+
+def _is_structurally_usable(text: str | None) -> bool:
+    """Pure structural check: length 2..200, contains letters, >=2 distinct letters, no token >25 chars."""
+    cleaned = (text or "").strip()
+    if not 2 <= len(cleaned) <= 200:
+        return False
+    letters = [ch.lower() for ch in cleaned if ch.isalpha()]
+    if len(letters) < 2 or len(set(letters)) < 2:
+        return False
+    if any(len(tok) > 25 for tok in cleaned.split()):
+        return False
+    return True
+
+
 def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any = None) -> dict[str, Callable[[Any], dict[str, Any]]]:
     search_tool = make_search_jobs_tool(jobs_client)
 
@@ -164,13 +180,24 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
             }
 
     def assess_clarity(state: AgentState) -> dict[str, Any]:
+        raw_req = state.get("raw_request", "")
         req = state.get("request") or {}
+        assumptions: list[str] = []
+        if not _is_structurally_usable(raw_req):
+            data = ClarityAssessment(
+                is_clear=False,
+                unintelligible=True,
+                reasons=["Input failed structural usability checks (length, alphabetic diversity, or token length)."],
+                questions=["Please enter a valid job role and city/country (e.g., 'Data Analyst, Bangalore')."],
+            ).model_dump()
+            assumptions.append("Skipped clarity LLM call because input failed structural usability checks.")
+            return {"clarity": data, "assumptions": assumptions}
+
         prompt = CLARITY_V2.format(
-            raw_request=state.get("raw_request", ""),
+            raw_request=raw_req,
             parsed_json=json.dumps(req),
             allowed_countries=ALLOWED_COUNTRIES,
         )
-        assumptions: list[str] = []
         try:
             res = llm_factory("clarity").with_structured_output(ClarityAssessment).invoke(prompt)
             data = res.model_dump()
@@ -178,10 +205,13 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
             assumptions.append("Fell back to clarifying questions after clarity check failed.")
             data = ClarityAssessment(
                 is_clear=False,
+                unintelligible=False,
                 reasons=[f"clarity parse fallback: {exc}"],
                 questions=["What specific job role and city/country should I research?"],
             ).model_dump()
 
+        if data.get("unintelligible"):
+            data["is_clear"] = False
         if data["is_clear"] and req.get("country") not in ALLOWED_COUNTRIES:
             data["is_clear"] = False
             data["reasons"].append("Location did not resolve to a supported Adzuna country.")
@@ -211,18 +241,40 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
             assumptions = [f"merge_answers fallback used: {exc}"]
 
         limitations: list[str] = []
+        clarity = state.get("clarity") or {}
         rounds = int(state.get("clarification_rounds", 1))
-        role_missing = not (data.get("role") or "").strip()
+        answers_text = " ".join(str(x.get("a") or "") for x in qa).strip()
+        raw_c = (data.get("country") or "").strip().lower()
+        role_val = (data.get("role") or "").strip()
+        role_missing = not role_val
+
+        # If flagged unintelligible and the user answered with non-empty unusable/unmapped input,
+        # short-circuit via request['unusable']=True without a 2nd LLM round or overloading retry_count.
+        if clarity.get("unintelligible") and answers_text and (
+            not _is_structurally_usable(answers_text) or not _is_structurally_usable(role_val) or raw_c not in ALLOWED_COUNTRIES
+        ):
+            data["country"] = raw_c if raw_c in ALLOWED_COUNTRIES else None
+            data["unmapped_market"] = raw_c not in ALLOWED_COUNTRIES
+            data["unusable"] = True
+            limitations.append("Request remained unintelligible or structurally unusable after clarification; skipped search.")
+            return {"request": data, "needs_more_clarification": False, "assumptions": assumptions, "limitations": limitations}
+
+        data["unusable"] = False
         if role_missing and rounds < 2:
-            clarity = dict(state.get("clarity") or {})
-            clarity["questions"] = ["Please enter a specific job role (e.g., Data Analyst) and city/country."]
-            return {"request": data, "clarity": clarity, "needs_more_clarification": True, "assumptions": assumptions}
+            c_upd = dict(clarity)
+            c_upd["questions"] = ["Please enter a specific job role (e.g., Data Analyst) and city/country."]
+            return {"request": data, "clarity": c_upd, "needs_more_clarification": True, "assumptions": assumptions}
 
         if role_missing and rounds >= 2:
             data["role"] = state.get("raw_request") or "target role"
             assumptions.append("Reached max 2 clarification rounds; proceeded with stated assumptions.")
+            if clarity.get("unintelligible") or not _is_structurally_usable(data["role"]):
+                data["country"] = raw_c if raw_c in ALLOWED_COUNTRIES else None
+                data["unmapped_market"] = raw_c not in ALLOWED_COUNTRIES
+                data["unusable"] = True
+                limitations.append("Request remained unintelligible or structurally unusable after clarification; skipped search.")
+                return {"request": data, "needs_more_clarification": False, "assumptions": assumptions, "limitations": limitations}
 
-        raw_c = (data.get("country") or "").strip().lower()
         if raw_c not in ALLOWED_COUNTRIES:
             data["country"] = None
             data["unmapped_market"] = True
@@ -601,19 +653,24 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
             bad = find_digits_in_prose(combined)
             return f"Remove all digits/numbers {bad}; Python injects exact numbers from stats" if bad else None
 
-        narrative, est_tok, used_fb, _err = _invoke_with_repair(
-            llm_factory, "write_brief", BriefNarrative, base_prompt, validate_fn=_check_no_digits
-        )
-        used_llm = narrative is not None
         new_errors: list[str] = []
         new_assumptions: list[str] = []
-        if used_fb:
-            new_assumptions.append("Used fallback model for write_brief after primary retries failed.")
-
-        if narrative is None:
+        if (stats.get("counts") or {}).get("relevant", 0) == 0 or req.get("unusable") or req.get("unmapped_market"):
             narrative = build_deterministic_narrative(req, stats)
-            new_errors.append("write_brief failed LLM validation/grounding after retries; used deterministic fallback.")
-            new_assumptions.append("Brief narrative generated from deterministic stats template.")
+            used_llm = False
+            est_tok = 0
+            new_assumptions.append("Used deterministic template directly because 0 relevant postings were available.")
+        else:
+            narrative, est_tok, used_fb, _err = _invoke_with_repair(
+                llm_factory, "write_brief", BriefNarrative, base_prompt, validate_fn=_check_no_digits
+            )
+            used_llm = narrative is not None
+            if used_fb:
+                new_assumptions.append("Used fallback model for write_brief after primary retries failed.")
+            if narrative is None:
+                narrative = build_deterministic_narrative(req, stats)
+                new_errors.append("write_brief failed LLM validation/grounding after retries; used deterministic fallback.")
+                new_assumptions.append("Brief narrative generated from deterministic stats template.")
 
         brief = assemble_market_brief(
             narrative=narrative,
