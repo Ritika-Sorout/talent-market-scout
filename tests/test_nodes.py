@@ -215,3 +215,62 @@ def test_structural_and_unintelligible_gibberish_routing():
     assert any("unintelligible" in l.lower() for l in res2["limitations"])
     assert res2["brief"]["demand_level"]["label"] == "Low"
     assert res2["brief"]["demand_level"]["reason"].startswith("Insufficient evidence")
+
+
+def test_node_metrics_track_duration_ms_and_llm_calls():
+    from app.graph import build_graph
+    from app.schemas import BatchSkillsOutput, BriefNarrative, ClarityAssessment, HiringRequest, PostingRelevance, PostingSkills, RelevanceBatch, SearchPlan
+
+    class _CountingStub:
+        def bind_tools(self, _t):
+            class _R:
+                def invoke(self, _m):
+                    from langchain_core.messages import AIMessage
+                    return AIMessage(content="", tool_calls=[{"name": "search_jobs", "args": {"what": "Data Analyst", "country": "in", "page": 1}, "id": "c1"}])
+            return _R()
+
+        def with_structured_output(self, schema):
+            class _R:
+                def invoke(self, prompt):
+                    import json, re
+                    if schema is HiringRequest:
+                        return HiringRequest(role="Data Analyst", location="Bangalore", country="in")
+                    if schema is ClarityAssessment:
+                        return ClarityAssessment(is_clear=True, reasons=["clear"], questions=[])
+                    if schema is SearchPlan:
+                        return SearchPlan(title_variants=["Data Analyst"], where="Bangalore", country="in")
+                    if schema is RelevanceBatch:
+                        ids = [x["id"] for x in json.loads(re.search(r"<postings>(.*?)</postings>", prompt, re.S).group(1))]
+                        return RelevanceBatch(verdicts=[PostingRelevance(id=pid, verdict="relevant", reason="ok") for pid in ids])
+                    if schema is BatchSkillsOutput:
+                        items = json.loads(re.search(r"<postings>(.*?)</postings>", prompt, re.S).group(1))
+                        return BatchSkillsOutput(items=[PostingSkills(id=x["id"], skills=["SQL"]) for x in items])
+                    if schema is BriefNarrative:
+                        return BriefNarrative(
+                            summary="Employers posted listings in Bangalore. Disclosed pay covers only part of postings.",
+                            insight_texts=[
+                                {"id": "demand", "statement": "Multiple employers posted openings."},
+                                {"id": "compensation", "statement": "Disclosed annual pay is available."},
+                                {"id": "skills", "statement": "Querying skills appear in snippets."},
+                            ],
+                            recommended_job_title="Data Analyst",
+                            outlook_reason="Postings span multiple hiring teams.",
+                        )
+                    raise AssertionError(schema)
+            return _R()
+
+    class _Jobs:
+        def search(self, **_kw):
+            rows = _mk_page_rows(1, 5)
+            return {"status": "ok", "count": 5, "postings": rows, "log": {"status": 200, "count": 5, "total_matches": 5}}
+
+    app = build_graph(llm_factory=lambda _r: _CountingStub(), jobs_client=_Jobs(), enable_plan_approval=False)
+    out = app.invoke({"raw_request": "Data Analyst, Bangalore"}, {"configurable": {"thread_id": "t-metrics"}})
+    by_node = {m["node"]: m for m in out["node_metrics"]}
+    assert by_node["intake"]["llm_calls"] == 1
+    assert by_node["assess_clarity"]["llm_calls"] == 1
+    assert by_node["fetch_postings"]["llm_calls"] == 1
+    assert by_node["compute_stats"]["llm_calls"] == 0
+    assert by_node["render_outputs"]["llm_calls"] == 0
+    assert by_node["write_brief"]["llm_calls"] == 1
+    assert all("duration_ms" in m and "llm_calls" in m for m in out["node_metrics"])

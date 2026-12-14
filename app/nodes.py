@@ -1,6 +1,7 @@
 import time
 import json
 import re
+import threading
 from typing import Any, Callable
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langgraph.types import interrupt
@@ -152,6 +153,42 @@ def _is_structurally_usable(text: str | None) -> bool:
 
 
 def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any = None) -> dict[str, Callable[[Any], dict[str, Any]]]:
+    _call_ctx = threading.local()
+
+    class _CountingRunnable:
+        def __init__(self, inner: Any):
+            self._inner = inner
+
+        def invoke(self, *args: Any, **kwargs: Any) -> Any:
+            _call_ctx.count = getattr(_call_ctx, "count", 0) + 1
+            return self._inner.invoke(*args, **kwargs)
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self._inner, name)
+
+    class _CountingLLM:
+        def __init__(self, inner: Any):
+            self._inner = inner
+
+        def with_structured_output(self, *args: Any, **kwargs: Any) -> Any:
+            return _CountingRunnable(self._inner.with_structured_output(*args, **kwargs))
+
+        def bind_tools(self, *args: Any, **kwargs: Any) -> Any:
+            return _CountingRunnable(self._inner.bind_tools(*args, **kwargs))
+
+        def invoke(self, *args: Any, **kwargs: Any) -> Any:
+            _call_ctx.count = getattr(_call_ctx, "count", 0) + 1
+            return self._inner.invoke(*args, **kwargs)
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self._inner, name)
+
+    raw_llm_factory = llm_factory
+
+    def counting_llm_factory(role: str) -> Any:
+        return _CountingLLM(raw_llm_factory(role))
+
+    llm_factory = counting_llm_factory
     search_tool = make_search_jobs_tool(jobs_client)
 
     def intake(state: AgentState) -> dict[str, Any]:
@@ -704,6 +741,7 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
                 new_errors.append("write_brief failed LLM validation/grounding after retries; used deterministic fallback.")
                 new_assumptions.append("Brief narrative generated from deterministic stats template.")
 
+        brief_calls = int(getattr(_call_ctx, "count", 0))
         brief = assemble_market_brief(
             narrative=narrative,
             stats=stats,
@@ -714,11 +752,11 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
             assumptions=assumptions + new_assumptions,
             limitations=limitations,
             prompt_versions=PROMPT_VERSIONS,
-            node_metrics=list(state.get("node_metrics") or []) + [{"node": "write_brief", "est_tokens": est_tok}],
+            node_metrics=list(state.get("node_metrics") or []) + [{"node": "write_brief", "est_tokens": est_tok, "llm_calls": brief_calls}],
             request=req,
             used_llm=used_llm,
         )
-        return {"brief": brief.model_dump(), "errors": new_errors, "assumptions": new_assumptions, "node_metrics": [{"node": "write_brief", "est_tokens": est_tok}]}
+        return {"brief": brief.model_dump(), "errors": new_errors, "assumptions": new_assumptions, "node_metrics": [{"node": "write_brief", "est_tokens": est_tok, "llm_calls": brief_calls}]}
 
     def render_outputs(state: AgentState) -> dict[str, Any]:
         brief = MarketBrief.model_validate(state["brief"])
@@ -737,16 +775,19 @@ def make_nodes(llm_factory: Callable[[str], Any], jobs_client: Any, store: Any =
 
     def _timed(name: str, fn: Callable[[Any], dict[str, Any]]) -> Callable[[Any], dict[str, Any]]:
         def wrapper(st: Any) -> dict[str, Any]:
+            _call_ctx.count = 0
             t0 = time.perf_counter()
             upd = fn(st)
             ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            calls = int(getattr(_call_ctx, "count", 0))
             if "node_metrics" not in upd:
                 upd = dict(upd)
-                upd["node_metrics"] = [{"node": name, "duration_ms": ms}]
+                upd["node_metrics"] = [{"node": name, "duration_ms": ms, "llm_calls": calls}]
             else:
                 metrics = [dict(m) for m in upd["node_metrics"]]
                 if metrics:
                     metrics[-1].setdefault("duration_ms", ms)
+                    metrics[-1].setdefault("llm_calls", calls)
                 upd["node_metrics"] = metrics
             return upd
         return wrapper

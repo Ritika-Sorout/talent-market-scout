@@ -40,7 +40,9 @@
     .chip.Medium, .chip.Moderate { background: var(--med-bg); color: var(--med-ink); }
     .chip.Low { background: var(--err-bg); color: var(--err-ink); }
     .steps { list-style: none; padding: 0; margin: 0; }
-    .steps li { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; }
+    .steps li { display: grid; grid-template-columns: 185px 1fr; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; }
+    .steps .step-label { width: 185px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .steps .step-meta { text-align: right; }
     .steps li:last-child { border-bottom: none; }
     .bar-track { height: 8px; background: #f3f4f6; border-radius: 4px; overflow: hidden; margin-top: 6px; position: relative; }
     .bar-fill { height: 100%; background: var(--ink); }
@@ -204,7 +206,12 @@
       if (ev === "step") {
         const li = document.createElement("li");
         const extra = data.node === "broaden_search" ? `broadening search ${data.retry_count}/2` : `keys: ${(data.updated_keys || []).join(", ")}`;
-        li.innerHTML = `<span>✓ ${esc(data.node)}</span><span class="muted">${esc(extra)}</span>`;
+        const metrics = data.node_metrics || [];
+        const match = [...metrics].reverse().find((m) => m.node === data.node);
+        const msStr = match && match.duration_ms !== undefined ? `${Math.round(match.duration_ms)} ms` : "0 ms";
+        const callsN = match && match.llm_calls !== undefined ? match.llm_calls : 0;
+        const callsStr = `${callsN} LLM ${callsN === 1 ? "call" : "calls"}`;
+        li.innerHTML = `<span class="step-label">✓ ${esc(data.node)}</span><span class="muted step-meta">${esc(msStr)} &middot; ${esc(callsStr)} &middot; ${esc(extra)}</span>`;
         $("stepList").appendChild(li);
         $("stateDump").textContent = JSON.stringify({ relevant_count: data.relevant_count, retry_count: data.retry_count, node_metrics: data.node_metrics }, null, 2);
       } else if (ev === "interrupt") {

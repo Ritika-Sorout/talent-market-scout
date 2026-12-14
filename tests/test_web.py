@@ -148,6 +148,11 @@ def test_web_sse_two_pauses_memory_and_brief():
     assert "skill_alias_table" in html
     assert "LPA" in html
     assert "excluded_postings" in html
+    assert "step-label" in html
+    assert "185px" in html
+    assert "LLM" in html
+    step_events = [d for e, d in ev3 if e == "step"]
+    assert any(m.get("llm_calls") is not None and m.get("duration_ms") is not None for m in step_events[-1]["node_metrics"])
 
     mem = client.get("/api/memory").json()
     assert mem["preferences"]["default_country"] == "us"
